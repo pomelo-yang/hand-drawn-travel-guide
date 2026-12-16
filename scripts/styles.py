@@ -1097,6 +1097,10 @@ def build_pdf(style, out_html):
     if tc:
         blocks.append((f'<g transform="translate(0 {y})">{tc}</g>', th + 20, y))
         y += th + 20
+    wc, wh = weather_block(style)
+    if wc:
+        blocks.append((f'<g transform="translate(0 {y})">{wc}</g>', wh + 20, y))
+        y += wh + 20
     blocks.append((f'<g transform="translate(0 {y})">{style.map()}</g>', MAP_H + 20, y))
     y += MAP_H + 20
     for i, st in enumerate(STOPS):
@@ -1160,6 +1164,22 @@ def transport_block(style):
                              sub=style.ink2, dark=dark, box=box)
 
 
+# ---------------------------------------------------------------- 天气面板
+def weather_block(style):
+    if not B.WEATHER and not B.WEATHER_BACKUPS:
+        return "", 0
+    dark = style.key == "b"
+    stroke = "#B9A57C" if not dark else "#2A3A52"
+    if dark:
+        box = (lambda x, y, w, h, f, s, sw=2, r=14, seed=None:
+               '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="%s" '
+               'stroke-width="%s" filter="url(#pen2)"/>' % (x, y, w, h, r, f, s, sw))
+    else:
+        box = wrect
+    return B.weather_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+                           sub=style.ink2, dark=dark, box=box)
+
+
 # ---------------------------------------------------------------- 组装
 def build(style):
     body = []
@@ -1170,6 +1190,9 @@ def build(style):
     tc, th = transport_block(style)
     if tc:
         body.append(f'<g transform="translate(0 {y})">{tc}</g>'); y += th + 20
+    wc, wh = weather_block(style)
+    if wc:
+        body.append(f'<g transform="translate(0 {y})">{wc}</g>'); y += wh + 20
     body.append(f'<g transform="translate(0 {y})">{style.map()}</g>'); y += MAP_H + 20
     for i, st in enumerate(STOPS):
         cc, h = style.card(st, i)

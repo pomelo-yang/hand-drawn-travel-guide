@@ -13,6 +13,8 @@
 | `map_nodes` | array | 地图节点 |
 | `map_routes` | array | 基础版路线标签，可附交通方式 |
 | `transport` | array | 跨城交通与落地短驳清单，可为空数组 |
+| `weather` | object | 目的地天气、穿衣推导与携带清单，可省略 |
+| `weather_backups` | array | 坏天气备选方案，可省略 |
 | `timeline_days` | array | 基础版时间轴 |
 | `sources` | array | 信息来源 |
 | `style_days` | array | 两风格时间轴，可微调时段与文字 |
@@ -81,6 +83,55 @@
 `mode` 取值与 `map_routes` 第七项相同。清单按两列排版，自动计算高度并参与分页。没有跨城或短驳时传空数组，交通衔接面板整体不显示。
 
 短驳段建议单独列条，例如地铁换乘、网约车到景区、景区内步行。这样落地后的衔接不会混在景点卡片里。
+
+## weather
+
+天气与穿着面板数据。留空或不写此字段时面板自动隐藏。
+
+```json
+{
+  "destination": "哈尔滨",
+  "days": [
+    {
+      "date": "12.21",
+      "cond": "小雪",
+      "low": -18,
+      "high": -9,
+      "wind": "18km/h",
+      "feels": "体感-22℃"
+    }
+  ],
+  "summary": "整体干冷，夜间降雪，白天适合室内与短距离户外。",
+  "clothing": [
+    ["成人", "长款羽绒服、保暖内衣、防滑靴"],
+    ["儿童", "加绒裤、备用袜、帽子手套"]
+  ],
+  "packing": "折叠伞、雪地靴、保温杯、儿童口罩",
+  "source": "Open-Meteo 天气预报 API https://open-meteo.com/"
+}
+```
+
+- `date` 建议 `M.D` 格式，最多 7 天。
+- `low`、`high` 直接用数字，不加 ℃。
+- `summary`、`packing`、`source` 可省略，对应行自动隐藏。
+- `clothing` 为二元组数组，第一项是标签，第二项是建议内容。
+- 预报超出窗口时，在 `source` 写明示例数据，临近出行再更新。
+
+## weather_backups
+
+坏天气备选方案。与 `weather` 独立，可单独存在。
+
+```json
+{
+  "trigger": "中雪或路面结冰",
+  "affected": "太阳岛雪博会、松花江索道",
+  "plan": "改省博物馆与老道外，保留室内用餐",
+  "reason": "室内动线短，不受路面积雪影响",
+  "cost": "地铁与门票按现场公示"
+}
+```
+
+建议 2 至 4 条，覆盖降雨、降雪或低温大风情景。方案必须落到具体地点或顺序，避免空泛表述。推导规则见 `references/weather-playbook.md`。
 
 ## sources
 

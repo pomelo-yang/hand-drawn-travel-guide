@@ -88,6 +88,10 @@ try:
     from trip_data import TRANSPORT
 except ImportError:
     TRANSPORT = []
+try:
+    from trip_data import WEATHER, WEATHER_BACKUPS
+except ImportError:
+    WEATHER, WEATHER_BACKUPS = {}, []
 
 # ---------------------------------------------------------------- SVG 基础件
 def defs():
@@ -341,6 +345,122 @@ def transport_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
     o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">'
              '车次、班次与票价以购票页面或现场公示为准。</text>' %
              (MAP_X + 24, y0 + hh - 14, FONT_B, sub))
+    return "".join(o), hh
+
+
+def weather_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
+                  sub="#6B6152", dark=False, box=None):
+    """天气、穿衣建议与坏天气备选。无 weather 数据时整块省略。"""
+    if not WEATHER and not WEATHER_BACKUPS:
+        return "", 0
+    box = box or wobbly_rect
+    weather = WEATHER or {}
+    days = weather.get("days") or []
+    clothing = weather.get("clothing") or []
+    backups = WEATHER_BACKUPS or []
+    accent = (D1, D2, D3)
+
+    hh = 62
+    if days:
+        hh += 86
+    if weather.get("summary"):
+        hh += 30
+    if clothing:
+        hh += 32 + math.ceil(len(clothing) / 2.0) * 48
+    if weather.get("packing"):
+        hh += 30
+    if weather.get("source"):
+        hh += 26
+    if backups:
+        hh += 42 + len(backups) * 78
+
+    o = [box(MAP_X, y0, MAP_W, hh, fill, stroke, 2.2, 18, seed=181)]
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="23" fill="%s" '
+             'font-weight="700">天气与穿着</text>' % (MAP_X + 24, y0 + 36, FONT_K, ink))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s">'
+             '目的地逐日预报与穿衣推导</text>' % (MAP_X + 200, y0 + 36, FONT_B, sub))
+
+    yy = y0 + 56
+    if days:
+        gap = 10
+        cw = (MAP_W - 40 - gap * (len(days) - 1)) / len(days)
+        for i, d in enumerate(days):
+            x = MAP_X + 20 + i * (cw + gap)
+            colr = accent[i % 3]
+            o.append(box(x, yy, cw, 74, fill, colr, 1.4, 10, seed=190 + i))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="15" fill="%s" '
+                     'font-weight="700">%s</text>' %
+                     (x + 10, yy + 20, FONT_K, colr, esc(str(d.get("date", "")))))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s" '
+                     'font-weight="700">%s</text>' %
+                     (x + 10, yy + 41, FONT_K, ink, esc(str(d.get("cond", "")))))
+            temp = "%s℃ ~ %s℃" % (d.get("low", ""), d.get("high", ""))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">%s</text>' %
+                     (x + 10, yy + 58, FONT_B, sub, esc(temp)))
+            extra = d.get("feels") or d.get("wind") or ""
+            if extra:
+                o.append('<text x="%.0f" y="%d" font-family="%s" font-size="11" fill="%s" '
+                         'text-anchor="end">%s</text>' %
+                         (x + cw - 8, yy + 58, FONT_B, sub, esc(str(extra))))
+        yy += 86
+
+    if weather.get("summary"):
+        for li, ln in enumerate(wrap("天气小结 " + str(weather["summary"]), MAP_W - 48, 13)[:2]):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s">%s</text>' %
+                     (MAP_X + 24, yy + 16 + li * 17, FONT_B, sub, esc(ln)))
+        yy += 30
+
+    if clothing:
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="16" fill="%s" '
+                 'font-weight="700">穿衣建议</text>' % (MAP_X + 24, yy + 18, FONT_K, accent[0]))
+        yy += 30
+        cw = (MAP_W - 60) / 2
+        for i, item in enumerate(clothing):
+            label, val = (item + ["", ""])[:2] if isinstance(item, (list, tuple)) else ("建议", str(item))
+            x = MAP_X + 20 + (i % 2) * (cw + 20)
+            cy = yy + (i // 2) * 48
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s" '
+                     'font-weight="700">%s</text>' % (x + 6, cy + 16, FONT_K, accent[1], esc(str(label))))
+            for li, ln in enumerate(wrap(str(val), cw - 24, 12)[:2]):
+                o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">%s</text>' %
+                         (x + 6, cy + 34 + li * 15, FONT_B, sub, esc(ln)))
+        yy += math.ceil(len(clothing) / 2.0) * 48 + 2
+
+    if weather.get("packing"):
+        for li, ln in enumerate(wrap("携带清单 " + str(weather["packing"]), MAP_W - 48, 13)[:2]):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s">%s</text>' %
+                     (MAP_X + 24, yy + 16 + li * 17, FONT_B, sub, esc(ln)))
+        yy += 30
+
+    if weather.get("source"):
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="11.5" fill="%s">'
+                 '天气来源 %s</text>' %
+                 (MAP_X + 24, yy + 16, FONT_B, sub, esc(str(weather["source"]))))
+        yy += 26
+
+    if backups:
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="18" fill="%s" '
+                 'font-weight="700">坏天气备选</text>' % (MAP_X + 24, yy + 22, FONT_K, accent[0]))
+        yy += 42
+        for i, b in enumerate(backups):
+            by = yy + i * 78
+            colr = accent[i % 3]
+            o.append(box(MAP_X + 20, by, MAP_W - 40, 70, fill, colr, 1.4, 10, seed=210 + i))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s" '
+                     'font-weight="700">触发 %s</text>' %
+                     (MAP_X + 34, by + 20, FONT_K, colr, esc(str(b.get("trigger", "")))))
+            o.append('<text x="%.0f" y="%d" font-family="%s" font-size="12" fill="%s" '
+                     'text-anchor="end">影响 %s</text>' %
+                     (MAP_X + MAP_W - 34, by + 20, FONT_B, sub, esc(str(b.get("affected", "")))))
+            for li, ln in enumerate(wrap("替代 " + str(b.get("plan", "")), MAP_W - 80, 12.5)[:2]):
+                o.append('<text x="%d" y="%d" font-family="%s" font-size="12.5" fill="%s">%s</text>' %
+                         (MAP_X + 34, by + 40 + li * 15, FONT_B, ink, esc(ln)))
+            reason = "理由 %s" % b.get("reason", "") if b.get("reason") else ""
+            cost = "费用 %s" % b.get("cost", "") if b.get("cost") else ""
+            tail = " · ".join(x for x in (reason, cost) if x)
+            if tail:
+                o.append('<text x="%d" y="%d" font-family="%s" font-size="11.5" fill="%s">%s</text>' %
+                         (MAP_X + 34, by + 64, FONT_B, sub, esc(tail[:110])))
     return "".join(o), hh
 
 
@@ -727,6 +847,9 @@ def build_pages():
     if TRANSPORT:
         tc, th = transport_panel(0)
         blocks.append(("transport", (tc, th)))
+    wc, wh = weather_panel(0)
+    if wc:
+        blocks.append(("weather", (wc, wh)))
     blocks.append(("map", None))
     for i, st in enumerate(STOPS):
         blocks.append(("card", (i, st)))
@@ -742,7 +865,7 @@ def build_pages():
             blk = (render_cover(0)[0], 196 + 18)
         elif kind == "timeline":
             blk = (render_timeline(), TL_H + 20)
-        elif kind == "transport":
+        elif kind in ("transport", "weather"):
             blk = (payload[0], payload[1] + 20)
         elif kind == "map":
             blk = (render_map(), MAP_H + 20)
@@ -791,6 +914,9 @@ def main():
     tc, th = transport_panel(0)
     if tc:
         body.append(f'<g transform="translate(0 {y})">{tc}</g>'); y += th + 20
+    wc, wh = weather_panel(0)
+    if wc:
+        body.append(f'<g transform="translate(0 {y})">{wc}</g>'); y += wh + 20
     body.append(f'<g transform="translate(0 {y})">{render_map()}</g>'); y += MAP_H + 20
     for i, st in enumerate(STOPS):
         c, h = render_card(st, i)

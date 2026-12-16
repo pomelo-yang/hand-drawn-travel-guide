@@ -1,6 +1,6 @@
 # 手绘风长图旅行攻略 Skill
 
-把行程数据渲染为两种手绘风格竖版长图和 A4 打印 PDF。当前版本 1.0.1，支持自驾、高铁、飞机及落地短驳。复古手账版适合打印，夜行霓虹版适合手机查看。
+把行程数据渲染为两种手绘风格竖版长图和 A4 打印 PDF。当前版本 1.0.2，支持自驾、高铁、飞机及落地短驳，并生成目的地天气、穿衣建议与坏天气备选方案。复古手账版适合打印，夜行霓虹版适合手机查看。
 
 ![复古手账版](assets/preview-journal.jpg)
 
@@ -8,7 +8,7 @@
 
 ## 能力
 
-- 固定结构：封面、按行程天数展开的横向时间轴、交通衔接面板、路线手绘地图、景点卡片、出发前确认清单、信息来源。
+- 固定结构：封面、按行程天数展开的横向时间轴、交通衔接面板、天气与穿着面板、路线手绘地图、景点卡片、出发前确认清单、信息来源。
 - 两种风格一次生成，卡片采用景点插画加文字，覆盖路线、开放时间、停车、门票和特殊人群动线。
 - 所有中文为真实 SVG 文本，可选中、可编辑。插图缺失时自动回退手绘占位图。
 - 输出长图 SVG、长图 PNG、A4 多页 PDF，可直接打印。
@@ -42,7 +42,13 @@ git clone https://github.com/pomelo-yang/hand-drawn-travel-guide.git ~/.workbudd
 
 ## 使用方法
 
-复制 `assets/trip-template.json` 为 `trip.json`，替换行程数据和 `text` 文案表，然后运行渲染与导出。完整命令见 `SKILL.md`。
+复制 `assets/trip-template.json` 为 `trip.json`，替换行程数据和 `text` 文案表。天气在渲染前补齐。完整命令见 `SKILL.md`。
+
+```bash
+python scripts/fetch_weather.py --city 哈尔滨 --start 2026-12-21 --days 5 --out weather.json
+```
+
+把输出合并进 `trip.json` 的 `weather`，再按 `references/weather-playbook.md` 生成穿衣建议与 `weather_backups`。随后运行渲染与导出。
 
 ```bash
 python scripts/render.py --config <绝对路径>/trip.json --work <绝对路径>
@@ -73,8 +79,10 @@ assets/icon-512.png         技能图标 512×512 PNG
 assets/trip-template.json   完整样例数据
 assets/preview-*.jpg        两风格预览图
 references/data-schema.md   字段说明
+references/weather-playbook.md 穿衣与备选方案推导规则
 references/rendering-notes.md 渲染经验
 scripts/render.py           统一渲染入口
+scripts/fetch_weather.py    逐日天气查询
 scripts/make_data.py        JSON 转渲染数据
 scripts/core.py             基础版渲染器
 scripts/styles.py           两风格渲染器

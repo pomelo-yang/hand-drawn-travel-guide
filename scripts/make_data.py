@@ -28,6 +28,8 @@ def convert(config_path, work_dir):
         "MAP_NODES = " + fmt(cfg["map_nodes"]),
         "MAP_ROUTES = " + fmt(cfg["map_routes"]),
         "TRANSPORT = " + fmt(cfg.get("transport", [])),
+        "WEATHER = " + fmt(cfg.get("weather") or {}),
+        "WEATHER_BACKUPS = " + fmt(cfg.get("weather_backups") or []),
         "TL_DAYS = " + fmt(cfg["timeline_days"]),
         "SOURCES = " + fmt(cfg["sources"]),
         "STYLE_DAYS = " + fmt(cfg.get("style_days") or cfg["timeline_days"]),
