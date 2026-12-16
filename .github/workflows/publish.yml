@@ -95,13 +95,39 @@ jobs:
         env:
           SKILLHUB_TOKEN: ${{ secrets.SKILLHUB_TOKEN }}
 
+      - name: Prepare clean publish package
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+
+          src = Path('.')
+          dst = Path('_publish')
+          if dst.exists():
+              shutil.rmtree(dst)
+          dst.mkdir()
+          for name in ['SKILL.md', 'CHANGELOG.md', 'README.md', 'CI.md', 'scripts', 'assets', 'references']:
+              p = src / name
+              if p.is_dir():
+                  shutil.copytree(
+                      p, dst / name,
+                      ignore=shutil.ignore_patterns(
+                          '__pycache__', '*.pyc', '.DS_Store',
+                          '*.png', '*.jpg', '*.jpeg', '*.webp',
+                      ),
+                  )
+              elif p.exists():
+                  shutil.copy2(p, dst / name)
+          print('Prepared files:', len([x for x in dst.rglob('*') if x.is_file()]))
+          PY
+
       - name: Publish (dry-run)
-        run: python .github/scripts/skillhub_cli.py publish . --dry-run --version "$PUB_VERSION"
+        run: python .github/scripts/skillhub_cli.py publish _publish --dry-run --version "$PUB_VERSION"
 
       - name: Publish to SkillHub
         id: publish
         run: |
-          python .github/scripts/skillhub_cli.py publish . \
+          python .github/scripts/skillhub_cli.py publish _publish \
             --version "$PUB_VERSION" \
             --changelog "$PUB_CHANGELOG" \
             --host "$SKILLHUB_HOST" \
