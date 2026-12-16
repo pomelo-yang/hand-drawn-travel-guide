@@ -1205,11 +1205,26 @@ def build(style):
     return style.page_svg("".join(body), int(y)), int(y)
 
 
-def main():
+STYLE_ALIASES = {
+    "journal": ("a",),
+    "复古手账版": ("a",),
+    "手账": ("a",),
+    "neon": ("b",),
+    "夜行霓虹版": ("b",),
+    "霓虹": ("b",),
+}
+
+
+def main(style="both"):
+    """style 取值 both / a / b / journal / neon。单套模式只渲染指定风格。"""
+    keys = ("a", "b")
+    if style and style != "both":
+        keys = STYLE_ALIASES.get(style, (style,))
     jobs = [
         (Journal(), B.OUT_NAME + "-复古手账版-长图"),
         (Marker(), B.OUT_NAME + "-夜行霓虹版-长图"),
     ]
+    jobs = [(st, name) for st, name in jobs if st.key in keys]
     for st, name in jobs:
         svg, h = build(st)
         p = os.path.join(BASE, name + ".svg")
@@ -1222,4 +1237,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--style", default="both", help="both / journal(a) / neon(b)")
+    a = ap.parse_args()
+    main(a.style)

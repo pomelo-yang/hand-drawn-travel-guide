@@ -1,6 +1,6 @@
 # 手绘风长图旅行攻略 Skill
 
-把行程数据渲染为两种手绘风格竖版长图和 A4 打印 PDF。当前版本 1.0.2，支持自驾、高铁、飞机及落地短驳，并生成目的地天气、穿衣建议与坏天气备选方案。复古手账版适合打印，夜行霓虹版适合手机查看。
+把行程数据渲染为手绘风格竖版长图和 A4 打印 PDF。当前版本 1.0.3，支持自驾、高铁、飞机及落地短驳，并生成目的地天气、穿衣建议与坏天气备选方案。复古手账版适合打印，夜行霓虹版适合手机查看。可按需只出一套以节省积分和时间，也支持两套一起生成。
 
 ![复古手账版](assets/preview-journal.jpg)
 
@@ -9,7 +9,8 @@
 ## 能力
 
 - 固定结构：封面、按行程天数展开的横向时间轴、交通衔接面板、天气与穿着面板、路线手绘地图、景点卡片、出发前确认清单、信息来源。
-- 两种风格一次生成，卡片采用景点插画加文字，覆盖路线、开放时间、停车、门票和特殊人群动线。
+- 风格可选。用户未指定时弹出三选一，可只出复古手账版或夜行霓虹版，也可两套都出。单套节省约一半时间和积分。
+- 卡片采用景点插画加文字，覆盖路线、开放时间、停车、门票和特殊人群动线。
 - 所有中文为真实 SVG 文本，可选中、可编辑。插图缺失时自动回退手绘占位图。
 - 输出长图 SVG、长图 PNG、A4 多页 PDF，可直接打印。
 - 交通方式用独立图标与线型区分，跨城段和落地短驳在交通衔接面板逐条列明。
@@ -50,8 +51,10 @@ python scripts/fetch_weather.py --city 哈尔滨 --start 2026-12-21 --days 5 --o
 
 把输出合并进 `trip.json` 的 `weather`，再按 `references/weather-playbook.md` 生成穿衣建议与 `weather_backups`。随后运行渲染与导出。
 
+渲染时用 `--style` 指定套数，取值 journal、neon 或 both，默认 both。
+
 ```bash
-python scripts/render.py --config <绝对路径>/trip.json --work <绝对路径>
+python scripts/render.py --config <绝对路径>/trip.json --work <绝对路径> --style journal
 python scripts/export.py --mode png --src "<工作目录>/<名称>-复古手账版-长图.svg" --dst "<工作目录>/<名称>-复古手账版-长图.png"
 python scripts/export.py --mode pdf --src "<工作目录>/print_a.html" --dst "<工作目录>/<名称>-复古手账版.pdf"
 ```
