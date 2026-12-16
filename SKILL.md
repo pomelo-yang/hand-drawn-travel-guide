@@ -1,9 +1,13 @@
 ---
 name: hand-drawn-travel-guide
+slug: hand-drawn-travel-guide
+displayName: 手绘风长图旅行攻略
 description: 生成手绘风竖版长图旅行攻略与可打印 A4 PDF，同时产出复古手账版和夜行霓虹版两种风格。适用于用户提出做攻略图、旅行攻略图、手绘攻略、自驾路线图、行程时间轴图，或要求把行程做成可打印长图时。输出固定为长图 SVG 与 PNG 加同版 PDF。
+summary: 一份行程数据生成复古手账版与夜行霓虹版两种手绘竖版长图攻略，附可打印 A4 PDF。
 agent_created: true
 version: 1.0.0
 author: WorkBuddy 用户
+license: MIT
 ---
 
 # 手绘风长图旅行攻略
