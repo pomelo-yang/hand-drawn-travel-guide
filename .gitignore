@@ -6,3 +6,5 @@ _*/
 *.png
 *.pdf
 !assets/preview-*.jpg
+!assets/icon.svg
+!assets/icon-512.png
