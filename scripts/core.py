@@ -84,6 +84,10 @@ def art_exists(fname):
 
 # ---------------------------------------------------------------- 行程数据
 from trip_data import STOPS, MAP_NODES, MAP_ROUTES, TL_DAYS, SOURCES, D1, D2, D3
+try:
+    from trip_data import TRANSPORT
+except ImportError:
+    TRANSPORT = []
 
 # ---------------------------------------------------------------- SVG 基础件
 def defs():
@@ -164,10 +168,10 @@ def label_chip(x, y, text, color, fs=15):
     return s, w, h
 
 
-def dashed_arrow(pts, color, label=None, lx=None, ly=None, fs=14):
+def dashed_arrow(pts, color, label=None, lx=None, ly=None, fs=14, dash=None):
     d = "M " + " L ".join(f"{x} {y}" for x, y in pts)
     s = (f'<path d="{d}" fill="none" stroke="{color}" stroke-width="3.2" '
-         f'stroke-dasharray="11 8" stroke-linecap="round" marker-end="url(#ah2)" '
+         f'stroke-dasharray="{dash or "11 8"}" stroke-linecap="round" marker-end="url(#ah2)" '
          f'filter="url(#rough2)" opacity="0.92"/>')
     if label:
         tw = sum(wid(c, fs) for c in label) + 12
@@ -179,6 +183,165 @@ def dashed_arrow(pts, color, label=None, lx=None, ly=None, fs=14):
               f'<text x="{lx:.0f}" y="{ly+5:.0f}" font-family="{FONT_B}" font-size="{fs}" '
               f'fill="{color}" text-anchor="middle" font-weight="700">{esc(label)}</text></g>')
     return s
+
+
+
+# ---------------------------------------------------------------- 交通方式
+MODES = {
+    "car": ("自驾", "#8A6A48"),
+    "charter": ("包车", "#A06B3E"),
+    "rail": ("高铁", "#2E5C74"),
+    "flight": ("飞机", "#1F6FB2"),
+    "metro": ("地铁", "#7B5EA7"),
+    "taxi": ("出租", "#C9872B"),
+    "bus": ("公交", "#3F7D4B"),
+    "coach": ("大巴", "#4E7D5A"),
+    "ferry": ("轮渡", "#3B8FA3"),
+    "walk": ("步行", "#8A7F68"),
+    "bike": ("骑行", "#6B8E23"),
+}
+DARK_MODES = {
+    "car": "#FFD84D", "charter": "#FFD84D", "rail": "#38E1FF",
+    "flight": "#6EF2A0", "metro": "#B08CFF", "taxi": "#FFB454",
+    "bus": "#6EF2A0", "coach": "#6EF2A0", "ferry": "#38E1FF",
+    "walk": "#E9F0F8", "bike": "#FF6B8A",
+}
+MODE_DASH = {
+    "car": "11 8", "charter": "11 8", "rail": "16 6 3 6",
+    "flight": "4 8", "metro": "2 6", "taxi": "8 6",
+    "bus": "10 6 2 6", "coach": "10 6 2 6", "ferry": "14 7",
+    "walk": "2 7", "bike": "5 6",
+}
+
+
+def mode_name(mode):
+    return MODES.get(mode, (mode or "自驾", ""))[0]
+
+
+def mode_color(mode, fallback=None, dark=False):
+    if dark:
+        return DARK_MODES.get(mode, fallback or "#FFD84D")
+    return MODES.get(mode, (None, fallback or "#8A6A48"))[1]
+
+
+def mode_icon(mode, cx, cy, size=18, color=None, dark=False):
+    """以 cx,cy 为中心的手绘交通图标，纯路径，无文字。"""
+    m = (mode or "car").lower()
+    col = color or mode_color(m, dark=dark)
+    s = size / 20.0
+    o = ['<g transform="translate(%.1f %.1f) scale(%.4f)" fill="none" stroke="%s" '
+         'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' %
+         (cx, cy, s, col)]
+    if m == "flight":
+        o.append('<path d="M -9 0 L 10 -9 L 5 9 L 0 3 L -5 7 Z"/>')
+        o.append('<path d="M -5 7 L -1 -1 L 10 -9"/>')
+    elif m in ("rail", "metro"):
+        o.append('<path d="M -6 -8 Q -6 -11 -3 -11 L 3 -11 Q 6 -11 6 -8 L 6 5 '
+                 'Q 6 8 3 8 L -3 8 Q -6 8 -6 5 Z"/>')
+        o.append('<path d="M -4 -4 L 4 -4 M -4 1 L 4 1"/>')
+        o.append('<path d="M -5 8 L -7 11 M 5 8 L 7 11 M -9 11 L 9 11"/>')
+    elif m == "walk":
+        o.append('<circle cx="-1" cy="-8" r="3.2"/>')
+        o.append('<path d="M -1 -4 L -1 3 L -6 10 M -1 3 L 5 9 M -6 -1 L -10 3 M -1 -2 L 5 1"/>')
+    elif m in ("ferry", "bike"):
+        o.append('<path d="M -10 3 L 10 3 L 6 9 L -6 9 Z"/>')
+        o.append('<path d="M -3 3 L -3 -6 L 5 -6 M -3 -6 L 5 2 M -11 12 Q -7 9 -3 12 '
+                 'T 5 12 T 11 12"/>')
+    elif m in ("bus", "coach"):
+        o.append('<path d="M -9 -8 L 9 -8 L 9 6 L -9 6 Z"/>')
+        o.append('<path d="M -6 -4 L -1 -4 M 1 -4 L 6 -4 M -6 2 L 6 2"/>')
+        o.append('<circle cx="-5" cy="8" r="2.4"/><circle cx="5" cy="8" r="2.4"/>')
+    elif m == "taxi":
+        o.append('<path d="M -9 5 L -9 -1 L -6 -1 L -3 -6 L 4 -6 L 7 -1 L 9 -1 L 9 5 Z"/>')
+        o.append('<path d="M -2 -7 L 2 -7 L 2 -10 L -2 -10 Z"/>')
+        o.append('<path d="M -3 -3 L 3 -3 M -4 1 L 4 1"/>')
+        o.append('<circle cx="-5" cy="7" r="2.2"/><circle cx="5" cy="7" r="2.2"/>')
+    else:
+        o.append('<path d="M -10 5 L -10 -1 L -7 -1 L -4 -6 L 4 -6 L 7 -1 L 10 -1 L 10 5 Z"/>')
+        o.append('<path d="M -3 -4 L -1 -7 L 3 -7 L 5 -1 L -5 -1 Z"/>')
+        o.append('<circle cx="-5.5" cy="7" r="2.4"/><circle cx="5.5" cy="7" r="2.4"/>')
+    o.append('</g>')
+    return "".join(o)
+
+
+def transport_legs():
+    out = []
+    for leg in TRANSPORT:
+        if isinstance(leg, dict):
+            out.append(leg)
+        elif isinstance(leg, (list, tuple)) and len(leg) >= 3:
+            out.append({"mode": leg[0], "from": leg[1], "to": leg[2],
+                        "depart": leg[3] if len(leg) > 3 else "",
+                        "arrive": leg[4] if len(leg) > 4 else "",
+                        "duration": leg[5] if len(leg) > 5 else "",
+                        "detail": leg[6] if len(leg) > 6 else ""})
+    return out
+
+
+def arc_points(x1, y1, x2, y2, lift=48, n=14):
+    """高铁/飞机以外的跨城段可用轻微弧线表示，返回折线点列。"""
+    mx, my = (x1 + x2) / 2, (y1 + y2) / 2 - lift
+    pts = []
+    for i in range(n + 1):
+        t = i / float(n)
+        px = (1 - t) ** 2 * x1 + 2 * (1 - t) * t * mx + t ** 2 * x2
+        py = (1 - t) ** 2 * y1 + 2 * (1 - t) * t * my + t ** 2 * y2
+        pts.append((px, py))
+    return pts
+
+
+def transport_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
+                    sub="#7A6E56", dark=False, box=None):
+    """跨城交通与落地短驳一览。返回 (svg, height)。"""
+    legs = transport_legs()
+    if not legs:
+        return "", 0
+    box = box or wobbly_rect
+    rows = int(math.ceil(len(legs) / 2.0))
+    hh = 70 + rows * 116 + 34
+    cw = (MAP_W - 60) / 2
+    o = [box(MAP_X, y0, MAP_W, hh, fill, stroke, 2.2, 18, seed=157)]
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="23" fill="%s" '
+             'font-weight="700">交通衔接</text>' %
+             (MAP_X + 24, y0 + 36, FONT_K, ink))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s">'
+             '跨城与落地短驳一览</text>' %
+             (MAP_X + 196, y0 + 36, FONT_B, sub))
+    for i, leg in enumerate(legs):
+        col, row = i % 2, i // 2
+        x = MAP_X + 20 + col * (cw + 20)
+        y = y0 + 70 + row * 116
+        mode = (leg.get("mode") or "car").lower()
+        colr = mode_color(mode, dark=dark)
+        o.append(box(x, y, cw, 104, fill, colr, 1.4, 10, seed=170 + i))
+        o.append(mode_icon(mode, x + 30, y + 30, 24, colr, dark))
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="15" fill="%s" '
+                 'font-weight="700">%s</text>' %
+                 (x + 52, y + 24, FONT_K, colr, esc(mode_name(mode))))
+        dur = leg.get("duration") or ""
+        if dur:
+            o.append('<text x="%.0f" y="%d" font-family="%s" font-size="12.5" fill="%s" '
+                     'text-anchor="end">%s</text>' %
+                     (x + cw - 14, y + 24, FONT_B, sub, esc(dur)))
+        route = "%s 至 %s" % (leg.get("from", ""), leg.get("to", ""))
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="15" fill="%s" '
+                 'font-weight="700">%s</text>' %
+                 (x + 52, y + 47, FONT_K, ink, esc(route)))
+        times = []
+        if leg.get("depart"):
+            times.append(leg["depart"] + " 发")
+        if leg.get("arrive"):
+            times.append(leg["arrive"] + " 到")
+        if times:
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12.5" fill="%s">%s</text>' %
+                     (x + 52, y + 65, FONT_B, sub, esc(" · ".join(times))))
+        for li, ln in enumerate(wrap(leg.get("detail", ""), cw - 78, 12)[:2]):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">%s</text>' %
+                     (x + 52, y + 84 + li * 15, FONT_B, sub, esc(ln)))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">'
+             '车次、班次与票价以购票页面或现场公示为准。</text>' %
+             (MAP_X + 24, y0 + hh - 14, FONT_B, sub))
+    return "".join(o), hh
 
 
 # ---------------------------------------------------------------- 卡片
@@ -207,6 +370,12 @@ def sketch_placeholder(kind, idx, color):
     o = []
     o.append(wobbly_rect(x, y, w, h, "#F6F1E4", "#C8BCA0", 2, 12, seed=idx + 101))
     cx, cy = x + w / 2, y + h / 2
+    if kind in MODES:
+        colr = mode_color(kind, color)
+        o.append(mode_icon(kind, cx, cy - 10, 92, colr))
+        o.append(f'<text x="{cx}" y="{cy+52}" font-family="{FONT_K}" font-size="18" '
+                 f'fill="#4A4436" text-anchor="middle" font-weight="700">{esc(mode_name(kind))}</text>')
+        return "".join(o), h
     if kind == "car":
         # 手绘小汽车侧视
         o.append(f'<g transform="translate({cx-92} {cy-40})">')
@@ -334,13 +503,20 @@ def render_map():
              f'text-anchor="middle">出发地 · 沿高速西南行</text>')
     # 路线
     pos = {n[0]: (n[1], n[2]) for n in MAP_NODES}
-    for a, b, col, lab, t, off in MAP_ROUTES:
+    for route in MAP_ROUTES:
+        a, b, col, lab, t, off = route[:6]
+        mode = route[6] if len(route) > 6 else "car"
         x1, y1 = pos[a]
         x2, y2 = pos[b]
-        o.append(dashed_arrow([(x1, y1), (x2, y2)], col, None))
-        lx = x1 + (x2 - x1) * t
-        ly = y1 + (y2 - y1) * t + off
-        o.append(dashed_arrow([], col, lab, lx=lx, ly=ly))
+        dash = MODE_DASH.get(mode, "11 8")
+        if mode == "flight":
+            pts = arc_points(x1, y1, x2, y2, lift=54)
+            lx, ly = pts[len(pts) // 2][0], pts[len(pts) // 2][1] + off
+        else:
+            pts = [(x1, y1), (x2, y2)]
+            lx, ly = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + off
+        o.append(dashed_arrow(pts, col, None, dash=dash))
+        o.append(dashed_arrow([], col, lab, lx=lx, ly=ly, dash="4 4"))
     # 节点
     for num, x, y, name, col in MAP_NODES:
         if num == 1:
@@ -411,7 +587,9 @@ def render_timeline():
         o.append(f'<text x="{TL_X+24}" y="36" font-family="{FONT_B}" font-size="12" fill="#8A7F68">'
                  f'{esc(dname)}</text>')
         prev_end = None
-        for (a, b, name, sub) in segs:
+        for seg in segs:
+            a, b, name, sub = seg[:4]
+            mode = seg[4] if len(seg) > 4 else "car"
             x1 = gx + (a - t0) / (t1 - t0) * gw
             x2 = gx + (b - t0) / (t1 - t0) * gw
             o.append(wobbly_rect(x1, 0, x2 - x1, 40, col, col, 1.4, 8, seed=int(a * 10) + dn))
@@ -420,10 +598,33 @@ def render_timeline():
             o.append(f'<text x="{(x1+x2)/2:.1f}" y="32" font-family="{FONT_B}" font-size="11.5" '
                      f'fill="#FFFFFF" text-anchor="middle" opacity="0.88">{esc(sub)}</text>')
             if prev_end is not None:
-                o.append(f'<path d="M {prev_end:.1f} 20 L {x1:.1f} 20" stroke="#8A7F68" '
+                mc = mode_color(mode, "#8A7F68")
+                o.append(f'<path d="M {prev_end:.1f} 20 L {x1:.1f} 20" stroke="{mc}" '
                          f'stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ah2)"/>')
+                if mode in MODES and x1 - prev_end >= 26:
+                    mx = (prev_end + x1) / 2
+                    o.append(f'<circle cx="{mx:.1f}" cy="20" r="9" fill="#FFFDF7" '
+                             f'stroke="{mc}" stroke-width="1.2"/>')
+                    o.append(mode_icon(mode, mx, 20, 13, mc))
             prev_end = x2
         o.append('</g>')
+        used = []
+        for seg in segs:
+            mm = seg[4] if len(seg) > 4 else "car"
+            if mm in MODES and mm not in used:
+                used.append(mm)
+        if used:
+            lx = TL_X + 24
+            ly = TL_Y + TL_H - 13
+            o.append(f'<text x="{lx}" y="{ly}" font-family="{FONT_B}" font-size="12" '
+                     f'fill="#8A7F68">交通方式</text>')
+            lx += 76
+            for mm in used:
+                mc = mode_color(mm, "#8A7F68")
+                o.append(mode_icon(mm, lx + 9, ly - 5, 13, mc))
+                o.append(f'<text x="{lx+20}" y="{ly}" font-family="{FONT_B}" font-size="12" '
+                         f'fill="#6B6152">{esc(mode_name(mm))}</text>')
+                lx += 20 + len(mode_name(mm)) * 13 + 14
     return "".join(o)
 
 
@@ -523,6 +724,9 @@ def build_pages():
     blocks = []
     blocks.append(("cover", None))
     blocks.append(("timeline", None))
+    if TRANSPORT:
+        tc, th = transport_panel(0)
+        blocks.append(("transport", (tc, th)))
     blocks.append(("map", None))
     for i, st in enumerate(STOPS):
         blocks.append(("card", (i, st)))
@@ -538,6 +742,8 @@ def build_pages():
             blk = (render_cover(0)[0], 196 + 18)
         elif kind == "timeline":
             blk = (render_timeline(), TL_H + 20)
+        elif kind == "transport":
+            blk = (payload[0], payload[1] + 20)
         elif kind == "map":
             blk = (render_map(), MAP_H + 20)
         elif kind == "card":
@@ -582,6 +788,9 @@ def main():
     y = M
     body.append(render_cover(y)[0]); y += 196 + 18
     body.append(f'<g transform="translate(0 {y})">{render_timeline()}</g>'); y += TL_H + 20
+    tc, th = transport_panel(0)
+    if tc:
+        body.append(f'<g transform="translate(0 {y})">{tc}</g>'); y += th + 20
     body.append(f'<g transform="translate(0 {y})">{render_map()}</g>'); y += MAP_H + 20
     for i, st in enumerate(STOPS):
         c, h = render_card(st, i)

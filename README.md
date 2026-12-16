@@ -1,6 +1,6 @@
 # 手绘风长图旅行攻略 Skill
 
-把行程数据渲染为两种手绘风格竖版长图和 A4 打印 PDF。复古手账版适合打印，夜行霓虹版适合手机查看。
+把行程数据渲染为两种手绘风格竖版长图和 A4 打印 PDF。当前版本 1.0.1，支持自驾、高铁、飞机及落地短驳。复古手账版适合打印，夜行霓虹版适合手机查看。
 
 ![复古手账版](assets/preview-journal.jpg)
 
@@ -8,10 +8,11 @@
 
 ## 能力
 
-- 固定结构：封面、三日横向时间轴、路线手绘地图、景点卡片、出发前确认清单、信息来源。
+- 固定结构：封面、三日横向时间轴、交通衔接面板、路线手绘地图、景点卡片、出发前确认清单、信息来源。
 - 两种风格一次生成，卡片采用景点插画加文字，覆盖路线、开放时间、停车、门票和特殊人群动线。
 - 所有中文为真实 SVG 文本，可选中、可编辑。插图缺失时自动回退手绘占位图。
 - 输出长图 SVG、长图 PNG、A4 多页 PDF，可直接打印。
+- 交通方式用独立图标与线型区分，跨城段和落地短驳在交通衔接面板逐条列明。
 - 地图为非等比示意图，只表达点位、先后和里程。
 
 ## 安装方式
@@ -21,7 +22,7 @@
 把下面这句话发给 WorkBuddy，它会自动下载并安装本技能。
 
 ```text
-请根据 https://raw.githubusercontent.com/<OWNER>/<REPO>/main/install.md 安装 hand-drawn-travel-guide 技能
+请根据 https://raw.githubusercontent.com/pomelo-yang/hand-drawn-travel-guide/main/install.md 安装 hand-drawn-travel-guide 技能
 ```
 
 ### 方式二 手动导入 zip
@@ -34,7 +35,7 @@
 ### 方式三 本地克隆
 
 ```bash
-git clone https://github.com/<OWNER>/<REPO>.git ~/.workbuddy/skills/hand-drawn-travel-guide
+git clone https://github.com/pomelo-yang/hand-drawn-travel-guide.git ~/.workbuddy/skills/hand-drawn-travel-guide
 ```
 
 重启 WorkBuddy 后生效。
@@ -76,7 +77,49 @@ scripts/core.py             基础版渲染器
 scripts/styles.py           两风格渲染器
 scripts/export.py           PNG 与 PDF 导出
 scripts/scan_text.py        中文文案核对
+.github/workflows/publish.yml  自动发布工作流
+.github/scripts/skillhub_cli.py 内置发布 CLI（vendored）
 ```
+
+## 自动发布到 SkillHub
+
+仓库内置 GitHub Actions，推送版本 tag 即自动发布到 SkillHub。
+
+### 一次性配置
+
+1. 登录 SkillHub，进入个人中心 > API keys，创建一枚 Token，以 `skh_` 开头。只显示一次，立即复制。
+2. 打开本仓库 Settings > Secrets and variables > Actions > New repository secret。
+3. 新建名为 `SKILLHUB_TOKEN` 的 Secret，粘贴上一步的 Token 并保存。
+
+### 触发发布
+
+方式一，推送 tag。
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+版本号从 tag 自动提取，需符合 `x.y.z` 格式。
+
+方式二，手动触发。进入仓库 Actions 页，选择 Publish to SkillHub，点 Run workflow，填入版本号和变更说明。
+
+### CI 做什么
+
+1. 校验 SKILL.md 必填字段并本地预检。
+2. 用 `--version` 覆盖版本号，向 SkillHub 提交发布请求。
+3. 发布后轮询技能详情 API，最长 10 分钟，确认新版本上线并输出安全扫描状态。
+4. 在 Actions 运行页的 Summary 汇总结果。
+
+### 边界说明
+
+审核由 SkillHub 平台执行，包含内容合规、科恩实验室漏洞扫描、云鼎实验室 AI 安全评估三条流水线。CI 负责提交发布请求和观察结果，不参与判定，也无法让审核通过。
+
+新版本上线前，技能详情页仍显示旧版本。若 10 分钟内未观察到新版本，属于审核排队或人工复核，到 SkillHub 个人中心 > 我的 Skills 查看实时状态。
+
+版本号必须递增。SkillHub 以 `slug` 标识技能，重复版本号会被拒绝。`slug` 发布后不可修改，改动等同于新建技能。
+
+GitHub Actions 托管 runner 位于境外，访问国内 `api.skillhub.cn` 存在偶发网络波动。发布步骤失败时，在 Actions 页点 Re-run jobs 重试即可。同样内容也可通过 SkillHub 网页的更新按钮手动发布。
 
 ## 许可
 

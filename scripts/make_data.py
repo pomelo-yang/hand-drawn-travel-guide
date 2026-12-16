@@ -27,6 +27,7 @@ def convert(config_path, work_dir):
         "STOPS = " + fmt(cfg["stops"]),
         "MAP_NODES = " + fmt(cfg["map_nodes"]),
         "MAP_ROUTES = " + fmt(cfg["map_routes"]),
+        "TRANSPORT = " + fmt(cfg.get("transport", [])),
         "TL_DAYS = " + fmt(cfg["timeline_days"]),
         "SOURCES = " + fmt(cfg["sources"]),
         "STYLE_DAYS = " + fmt(cfg.get("style_days") or cfg["timeline_days"]),

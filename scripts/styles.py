@@ -64,7 +64,17 @@ def img_b64(fname, style, wpx=520):
 
 
 def placeholder_svg(style, kind, x, y, w, h, color):
-    """出发/返程卡片的手绘小车占位图"""
+    """出发/返程卡片的手绘占位图，支持各类交通方式"""
+    if kind in B.MODES:
+        dark = style == "b"
+        colr = B.mode_color(kind, dark=dark)
+        o = ['<g transform="translate(%.1f %.1f)">' % (x + w / 2, y + h / 2 - 10)]
+        o.append(B.mode_icon(kind, 0, 0, min(96, int(w * 0.36)), colr, dark))
+        o.append('<text x="0" y="62" font-family="%s" font-size="19" fill="%s" '
+                 'text-anchor="middle" font-weight="700">%s</text>' %
+                 (FONT_K, colr if dark else "#4A4436", B.mode_name(kind)))
+        o.append('</g>')
+        return "".join(o)
     sc = w / 196.0
     ox = x + (w - 180 * sc) / 2
     oy = y + (h - 70 * sc) / 2
@@ -317,7 +327,9 @@ class Journal:
             o.append(f'<text x="{TL_X+24}" y="58" font-family="{FONT_B}" font-size="12" '
                      f'fill="{self.ink2}">{esc(dname)}</text>')
             prev_end = None
-            for (a, b, name, sub) in segs:
+            for seg in segs:
+                a, b, name, sub = seg[:4]
+                mode = seg[4] if len(seg) > 4 else "car"
                 x1 = gx + (a - t0) / (t1 - t0) * gw
                 x2 = gx + (b - t0) / (t1 - t0) * gw
                 fsz, subt = fit_block(x1, x2, name, sub)
@@ -332,10 +344,34 @@ class Journal:
                              f'opacity="0.9">{esc(subt)}</text>')
                 o.append('</g>')
                 if prev_end is not None:
-                    o.append(f'<path d="M {prev_end:.1f} 20 L {x1:.1f} 20" stroke="{self.ink2}" '
+                    mc = B.mode_color(mode, dark=(self.key == "b"))
+                    o.append(f'<path d="M {prev_end:.1f} 20 L {x1:.1f} 20" stroke="{mc}" '
                              f'stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ah)"/>')
+                    if mode in B.MODES and x1 - prev_end >= 26:
+                        mx = (prev_end + x1) / 2
+                        bgc = "#0E1420" if self.key == "b" else "#FFFDF6"
+                        o.append(f'<circle cx="{mx:.1f}" cy="20" r="9" fill="{bgc}" '
+                                 f'stroke="{mc}" stroke-width="1.2"/>')
+                        o.append(B.mode_icon(mode, mx, 20, 13, mc, self.key == "b"))
                 prev_end = x2
             o.append('</g>')
+            used = []
+            for seg in segs:
+                mm = seg[4] if len(seg) > 4 else "car"
+                if mm in B.MODES and mm not in used:
+                    used.append(mm)
+            if used:
+                lx = TL_X + 24
+                ly = TL_Y + TL_H - 13
+                o.append(f'<text x="{lx}" y="{ly}" font-family="{FONT_B}" font-size="12" '
+                         f'fill="{self.ink2}">交通方式</text>')
+                lx += 76
+                for mm in used:
+                    mc = B.mode_color(mm, dark=(self.key == "b"))
+                    o.append(B.mode_icon(mm, lx + 9, ly - 5, 13, mc, self.key == "b"))
+                    o.append(f'<text x="{lx+20}" y="{ly}" font-family="{FONT_B}" font-size="12" '
+                             f'fill="{self.ink2}">{esc(B.mode_name(mm))}</text>')
+                    lx += 20 + len(B.mode_name(mm)) * 13 + 14
         return "".join(o)
 
     # ---------------------------------------------------------- 地图
@@ -376,11 +412,21 @@ class Journal:
                  f'fill="#9C8F7A" text-anchor="middle">出发地 · 沿高速西南行</text></g>')
         # 路线
         pos = {n[0]: (n[1], n[2]) for n in MAP_NODES}
-        for a, b, col, lab, t, off in MAP_ROUTES:
+        for route in MAP_ROUTES:
+            a, b, col, lab, t, off = route[:6]
+            mode = route[6] if len(route) > 6 else "car"
             x1, y1 = pos[a]
             x2, y2 = pos[b]
-            o.append(squiggle(x1, y1, x2, y2, col, 3.4, seed=a * 31 + b))
-            # 箭头
+            dash = B.MODE_DASH.get(mode, "11 8")
+            if mode == "flight":
+                pts = B.arc_points(x1, y1, x2, y2, lift=54)
+                segs_path = " L ".join("%.1f %.1f" % p for p in pts)
+                lx, ly = pts[len(pts)//2][0], pts[len(pts)//2][1] + off
+            else:
+                segs_path = "%.1f %.1f L %.1f %.1f" % (x1, y1, x2, y2)
+                lx, ly = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + off
+            o.append(f'<path d="M {segs_path}" fill="none" stroke="{col}" stroke-width="3.4" '
+                     f'stroke-linecap="round" stroke-dasharray="{dash}" filter="url(#pen2)"/>')
             dx, dy = x2 - x1, y2 - y1
             L = math.hypot(dx, dy) or 1
             ux, uy = dx / L, dy / L
@@ -388,8 +434,6 @@ class Journal:
             o.append(f'<path d="M {ex-uy*7:.1f} {ey+ux*7:.1f} L {x2-ux*3:.1f} {y2-uy*3:.1f} '
                      f'L {ex+uy*7:.1f} {ey-ux*7:.1f}" fill="none" stroke="{col}" stroke-width="3.4" '
                      f'stroke-linecap="round" stroke-linejoin="round" filter="url(#pen2)"/>')
-            lx = x1 + (x2 - x1) * t
-            ly = y1 + (y2 - y1) * t + off
             lw = sum(wid(c, 13.5) for c in lab) + 18
             o.append(f'<g transform="rotate(-2 {lx:.0f} {ly:.0f})" filter="url(#shs)">'
                      f'<rect x="{lx-lw/2:.0f}" y="{ly-12:.0f}" width="{lw:.0f}" height="24" rx="12" '
@@ -729,7 +773,9 @@ class Marker:
             o.append(f'<text x="{TL_X+24}" y="38" font-family="{FONT_B}" font-size="12" '
                      f'fill="{self.ink2}">{esc(dname)}</text>')
             prev_end = None
-            for (a, b, name, sub) in segs:
+            for seg in segs:
+                a, b, name, sub = seg[:4]
+                mode = seg[4] if len(seg) > 4 else "car"
                 x1 = gx + (a - t0) / (t1 - t0) * gw
                 x2 = gx + (b - t0) / (t1 - t0) * gw
                 fsz, subt = fit_block(x1, x2, name, sub)
@@ -744,10 +790,33 @@ class Marker:
                     o.append(f'<text x="{(x1+x2)/2:.1f}" y="34" font-family="{FONT_B}" font-size="11.5" '
                              f'fill="#B9C9DC" text-anchor="middle">{esc(subt)}</text>')
                 if prev_end is not None:
-                    o.append(f'<path d="M {prev_end:.1f} 21 L {x1:.1f} 21" stroke="{self.ink2}" '
+                    mc = B.mode_color(mode, dark=(self.key == "b"))
+                    o.append(f'<path d="M {prev_end:.1f} 21 L {x1:.1f} 21" stroke="{mc}" '
                              f'stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ah)"/>')
+                    if mode in B.MODES and x1 - prev_end >= 26:
+                        mx = (prev_end + x1) / 2
+                        o.append(f'<circle cx="{mx:.1f}" cy="21" r="9" fill="#0E1420" '
+                                 f'stroke="{mc}" stroke-width="1.2"/>')
+                        o.append(B.mode_icon(mode, mx, 21, 13, mc, True))
                 prev_end = x2
             o.append('</g>')
+            used = []
+            for seg in segs:
+                mm = seg[4] if len(seg) > 4 else "car"
+                if mm in B.MODES and mm not in used:
+                    used.append(mm)
+            if used:
+                lx = TL_X + 24
+                ly = TL_Y + TL_H - 13
+                o.append(f'<text x="{lx}" y="{ly}" font-family="{FONT_B}" font-size="12" '
+                         f'fill="{self.ink2}">交通方式</text>')
+                lx += 76
+                for mm in used:
+                    mc = B.mode_color(mm, dark=True)
+                    o.append(B.mode_icon(mm, lx + 9, ly - 5, 13, mc, True))
+                    o.append(f'<text x="{lx+20}" y="{ly}" font-family="{FONT_B}" font-size="12" '
+                             f'fill="{self.ink2}">{esc(B.mode_name(mm))}</text>')
+                    lx += 20 + len(B.mode_name(mm)) * 13 + 14
         return "".join(o)
 
     def map(self):
@@ -787,16 +856,24 @@ class Marker:
                  f'fill="{self.ink2}" text-anchor="middle">出发地 · 沿高速西南行</text>')
         # 路线
         pos = {n[0]: (n[1], n[2]) for n in MAP_NODES}
-        for a, b, col, lab, t, off in MAP_ROUTES:
+        for route in MAP_ROUTES:
+            a, b, col, lab, t, off = route[:6]
+            mode = route[6] if len(route) > 6 else "car"
             x1, y1 = pos[a]
             x2, y2 = pos[b]
-            o.append(f'<path d="M {x1} {y1} L {x2} {y2}" fill="none" stroke="{col}" '
-                     f'stroke-width="7" opacity="0.30" stroke-linecap="round" filter="url(#glow)"/>')
-            o.append(f'<path d="M {x1} {y1} L {x2} {y2}" fill="none" stroke="{col}" '
-                     f'stroke-width="2.6" stroke-dasharray="10 7" stroke-linecap="round" '
+            dash = B.MODE_DASH.get(mode, "10 7")
+            if mode == "flight":
+                pts = B.arc_points(x1, y1, x2, y2, lift=54)
+                segs_path = " L ".join("%.1f %.1f" % p for p in pts)
+                lx, ly = pts[len(pts)//2][0], pts[len(pts)//2][1] + off
+            else:
+                segs_path = "%.1f %.1f L %.1f %.1f" % (x1, y1, x2, y2)
+                lx, ly = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + off
+            glow = '<path d="M %s" fill="none" stroke="%s" stroke-width="7" opacity="0.30" '                    'stroke-linecap="round" filter="url(#glow)"/>'
+            o.append(glow % (segs_path, col))
+            o.append(f'<path d="M {segs_path}" fill="none" stroke="{col}" '
+                     f'stroke-width="2.6" stroke-dasharray="{dash}" stroke-linecap="round" '
                      f'filter="url(#pen2)" opacity="0.95"/>')
-            lx = x1 + (x2 - x1) * t
-            ly = y1 + (y2 - y1) * t + off
             lw = sum(wid(c, 13) for c in lab) + 20
             o.append(f'<g filter="url(#glows)">'
                      f'<rect x="{lx-lw/2:.0f}" y="{ly-12:.0f}" width="{lw:.0f}" height="24" rx="12" '
@@ -1016,6 +1093,10 @@ def build_pdf(style, out_html):
     blocks.append((c, ch, y)); y += ch
     blocks.append((f'<g transform="translate(0 {y})">{style.timeline()}</g>', TL_H + 20, y))
     y += TL_H + 20
+    tc, th = transport_block(style)
+    if tc:
+        blocks.append((f'<g transform="translate(0 {y})">{tc}</g>', th + 20, y))
+        y += th + 20
     blocks.append((f'<g transform="translate(0 {y})">{style.map()}</g>', MAP_H + 20, y))
     y += MAP_H + 20
     for i, st in enumerate(STOPS):
@@ -1063,6 +1144,22 @@ def build_pdf(style, out_html):
     return len(pages)
 
 
+# ---------------------------------------------------------------- 交通面板
+def transport_block(style):
+    if not B.TRANSPORT:
+        return "", 0
+    dark = style.key == "b"
+    stroke = "#B9A57C" if not dark else "#2A3A52"
+    if dark:
+        box = (lambda x, y, w, h, f, s, sw=2, r=14, seed=None:
+               '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="%s" '
+               'stroke-width="%s" filter="url(#pen2)"/>' % (x, y, w, h, r, f, s, sw))
+    else:
+        box = wrect
+    return B.transport_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+                             sub=style.ink2, dark=dark, box=box)
+
+
 # ---------------------------------------------------------------- 组装
 def build(style):
     body = []
@@ -1070,6 +1167,9 @@ def build(style):
     c, ch = style.cover(y)
     body.append(c); y += ch
     body.append(f'<g transform="translate(0 {y})">{style.timeline()}</g>'); y += TL_H + 20
+    tc, th = transport_block(style)
+    if tc:
+        body.append(f'<g transform="translate(0 {y})">{tc}</g>'); y += th + 20
     body.append(f'<g transform="translate(0 {y})">{style.map()}</g>'); y += MAP_H + 20
     for i, st in enumerate(STOPS):
         cc, h = style.card(st, i)

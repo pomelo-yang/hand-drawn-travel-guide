@@ -1,0 +1,153 @@
+name: Publish Skill to SkillHub
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '要发布的版本号（SemVer，如 1.0.1）'
+        required: true
+        type: string
+      changelog:
+        description: '本次变更说明'
+        required: false
+        default: 'CI 发布'
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  SKILL_SLUG: hand-drawn-travel-guide
+  SKILLHUB_HOST: https://api.skillhub.cn
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Resolve version and changelog
+        id: meta
+        run: |
+          python - <<'PY'
+          import os, re, sys
+
+          event = os.environ["GITHUB_EVENT_NAME"]
+          if event == "push":
+              ref = os.environ["GITHUB_REF"]
+              version = ref.rsplit("/", 1)[-1].lstrip("v")
+              changelog = "发布 " + version
+          else:
+              version = os.environ.get("INPUT_VERSION", "").strip()
+              changelog = os.environ.get("INPUT_CHANGELOG", "").strip() or ("发布 " + version)
+
+          if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+              sys.exit(f"版本号非法（需 x.y.z）: {version!r}")
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write(f"PUB_VERSION={version}\n")
+              f.write(f"PUB_CHANGELOG={changelog}\n")
+          print(f"version={version}")
+          print(f"changelog={changelog}")
+          PY
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_CHANGELOG: ${{ inputs.changelog }}
+
+      - name: Verify token present
+        run: |
+          if [ -z "$SKILLHUB_TOKEN" ]; then
+            echo "::error::缺少仓库 Secret SKILLHUB_TOKEN。请在 Settings - Secrets and variables - Actions 中添加。"
+            exit 1
+          fi
+          case "$SKILLHUB_TOKEN" in
+            skh_*) echo "Token 格式正确" ;;
+            *) echo "::error::SKILLHUB_TOKEN 必须以 skh_ 开头" ; exit 1 ;;
+          esac
+        env:
+          SKILLHUB_TOKEN: ${{ secrets.SKILLHUB_TOKEN }}
+
+      - name: Publish (dry-run)
+        run: python .github/scripts/skillhub_cli.py publish . --dry-run --version "$PUB_VERSION"
+
+      - name: Publish to SkillHub
+        id: publish
+        run: |
+          python .github/scripts/skillhub_cli.py publish . \
+            --version "$PUB_VERSION" \
+            --changelog "$PUB_CHANGELOG" \
+            --host "$SKILLHUB_HOST" \
+            --token "$SKILLHUB_TOKEN" \
+            --json | tee publish_result.json
+        env:
+          SKILLHUB_TOKEN: ${{ secrets.SKILLHUB_TOKEN }}
+
+      - name: Poll review result
+        id: review
+        run: |
+          python - <<'PY'
+          import json, os, time, urllib.request
+
+          slug = os.environ["SKILL_SLUG"]
+          host = os.environ["SKILLHUB_HOST"].rstrip("/")
+          target = os.environ["PUB_VERSION"]
+          url = f"{host}/api/v1/skills/{slug}"
+          deadline = 600          # 最长等待 10 分钟
+          interval = 30
+          waited = 0
+          last = ""
+
+          while waited <= deadline:
+              try:
+                  with urllib.request.urlopen(url, timeout=15) as r:
+                      data = json.loads(r.read().decode("utf-8"))
+                  lv = (data.get("latestVersion") or {}).get("version") or ""
+                  reports = data.get("securityReports") or {}
+                  states = {k: (v or {}).get("status") for k, v in reports.items()}
+                  last = f"latestVersion={lv} securityReports={states}"
+                  print(last, flush=True)
+                  if lv == target:
+                      with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                          f.write("result=approved\n")
+                          f.write(f"detail={last}\n")
+                      print("审核已通过，新版本已上线")
+                      raise SystemExit(0)
+              except SystemExit:
+                  raise
+              except Exception as exc:
+                  print(f"轮询暂失败: {exc}", flush=True)
+              time.sleep(interval)
+              waited += interval
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("result=pending\n")
+              f.write(f"detail={last}\n")
+          print("::warning::10 分钟内未观察到新版本上线。审核由平台执行，可到 SkillHub 个人中心查看。"
+                "常见原因是安全扫描排队或人工复核。")
+          PY
+        env:
+          SKILL_SLUG: ${{ env.SKILL_SLUG }}
+          SKILLHUB_HOST: ${{ env.SKILLHUB_HOST }}
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## SkillHub 发布结果"
+            echo ""
+            echo "- 版本: ${PUB_VERSION:-未解析}"
+            echo "- 变更: ${PUB_CHANGELOG:-无}"
+            echo "- 审核观察: ${{ steps.review.outputs.result || '未执行' }}"
+            echo "- 详情: ${{ steps.review.outputs.detail || '无' }}"
+            echo "- 技能页: https://skillhub.cn/skills/user_444c6c05/${SKILL_SLUG}"
+          } >> "$GITHUB_STEP_SUMMARY"
