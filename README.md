@@ -8,7 +8,7 @@
 
 ## 能力
 
-- 固定结构：封面、三日横向时间轴、交通衔接面板、路线手绘地图、景点卡片、出发前确认清单、信息来源。
+- 固定结构：封面、按行程天数展开的横向时间轴、交通衔接面板、路线手绘地图、景点卡片、出发前确认清单、信息来源。
 - 两种风格一次生成，卡片采用景点插画加文字，覆盖路线、开放时间、停车、门票和特殊人群动线。
 - 所有中文为真实 SVG 文本，可选中、可编辑。插图缺失时自动回退手绘占位图。
 - 输出长图 SVG、长图 PNG、A4 多页 PDF，可直接打印。
@@ -67,6 +67,9 @@ pip install pillow pymupdf
 
 ```text
 SKILL.md                    技能说明与工作流
+CHANGELOG.md                版本更新说明
+assets/icon.svg             技能图标源文件
+assets/icon-512.png         技能图标 512×512 PNG
 assets/trip-template.json   完整样例数据
 assets/preview-*.jpg        两风格预览图
 references/data-schema.md   字段说明

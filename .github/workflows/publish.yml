@@ -43,13 +43,31 @@ jobs:
           import os, re, sys
 
           event = os.environ["GITHUB_EVENT_NAME"]
+          def changelog_for(v):
+              try:
+                  text = open("CHANGELOG.md", encoding="utf-8").read()
+                  pattern = r"^## " + re.escape(v) + r"\s*$([\s\S]*?)(?=^## |\Z)"
+                  match = re.search(pattern, text, re.M)
+
+                  def clean(line):
+                      line = line.strip()
+                      return line[2:].strip() if line.startswith("- ") else line
+
+                  if match:
+                      lines = [clean(x) for x in match.group(1).splitlines() if clean(x)]
+                      if lines:
+                          return "；".join(lines)
+              except Exception:
+                  pass
+              return "发布 " + v
+
           if event == "push":
               ref = os.environ["GITHUB_REF"]
               version = ref.rsplit("/", 1)[-1].lstrip("v")
-              changelog = "发布 " + version
+              changelog = changelog_for(version)
           else:
               version = os.environ.get("INPUT_VERSION", "").strip()
-              changelog = os.environ.get("INPUT_CHANGELOG", "").strip() or ("发布 " + version)
+              changelog = os.environ.get("INPUT_CHANGELOG", "").strip() or changelog_for(version)
 
           if not re.fullmatch(r"\d+\.\d+\.\d+", version):
               sys.exit(f"版本号非法（需 x.y.z）: {version!r}")

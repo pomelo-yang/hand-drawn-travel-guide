@@ -31,7 +31,11 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from skills_upgrade import cmd_upgrade as run_skills_upgrade
+try:
+    from skills_upgrade import cmd_upgrade as run_skills_upgrade
+except ImportError:
+    def run_skills_upgrade(_args, _ctx):
+        raise SystemExit("当前 vendored CLI 未包含 skills_upgrade 模块，仅支持 publish/verify 命令")
 
 
 DEFAULT_INSTALL_ROOT = "./skills"
@@ -2498,6 +2502,9 @@ def _post_publish_multipart(
         "homepage": metadata.get("homepage", ""),
         "changelog": changelog,
     }
+    icon_url = str(metadata.get("iconUrl") or metadata.get("icon") or "").strip()
+    if icon_url:
+        payload["iconUrl"] = icon_url
     payload_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     body = bytearray()
