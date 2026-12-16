@@ -1,0 +1,83 @@
+# 手绘风长图旅行攻略 Skill
+
+把行程数据渲染为两种手绘风格竖版长图和 A4 打印 PDF。复古手账版适合打印，夜行霓虹版适合手机查看。
+
+![复古手账版](assets/preview-journal.jpg)
+
+![夜行霓虹版](assets/preview-neon.jpg)
+
+## 能力
+
+- 固定结构：封面、三日横向时间轴、路线手绘地图、景点卡片、出发前确认清单、信息来源。
+- 两种风格一次生成，卡片采用景点插画加文字，覆盖路线、开放时间、停车、门票和特殊人群动线。
+- 所有中文为真实 SVG 文本，可选中、可编辑。插图缺失时自动回退手绘占位图。
+- 输出长图 SVG、长图 PNG、A4 多页 PDF，可直接打印。
+- 地图为非等比示意图，只表达点位、先后和里程。
+
+## 安装方式
+
+### 方式一 对话安装
+
+把下面这句话发给 WorkBuddy，它会自动下载并安装本技能。
+
+```text
+请根据 https://raw.githubusercontent.com/<OWNER>/<REPO>/main/install.md 安装 hand-drawn-travel-guide 技能
+```
+
+### 方式二 手动导入 zip
+
+1. 打开本仓库 Releases 页面，下载 `hand-drawn-travel-guide-skillhub.zip`
+2. 在 WorkBuddy 左侧栏进入「专家·技能·连接器」，选中「技能」页签
+3. 点击「添加技能」>「上传技能」，选择刚下载的 zip
+4. 导入后在新会话中生效
+
+### 方式三 本地克隆
+
+```bash
+git clone https://github.com/<OWNER>/<REPO>.git ~/.workbuddy/skills/hand-drawn-travel-guide
+```
+
+重启 WorkBuddy 后生效。
+
+## 使用方法
+
+复制 `assets/trip-template.json` 为 `trip.json`，替换行程数据和 `text` 文案表，然后运行渲染与导出。完整命令见 `SKILL.md`。
+
+```bash
+python scripts/render.py --config <绝对路径>/trip.json --work <绝对路径>
+python scripts/export.py --mode png --src "<工作目录>/<名称>-复古手账版-长图.svg" --dst "<工作目录>/<名称>-复古手账版-长图.png"
+python scripts/export.py --mode pdf --src "<工作目录>/print_a.html" --dst "<工作目录>/<名称>-复古手账版.pdf"
+```
+
+字段定义见 `references/data-schema.md`，避坑与校验命令见 `references/rendering-notes.md`。
+
+## 依赖
+
+- Python 3.10 及以上
+- Pillow
+- PyMuPDF（仅校验环节需要）
+- 本机 Microsoft Edge（用于导出 PNG 与 PDF）
+
+```bash
+pip install pillow pymupdf
+```
+
+## 文件结构
+
+```text
+SKILL.md                    技能说明与工作流
+assets/trip-template.json   完整样例数据
+assets/preview-*.jpg        两风格预览图
+references/data-schema.md   字段说明
+references/rendering-notes.md 渲染经验
+scripts/render.py           统一渲染入口
+scripts/make_data.py        JSON 转渲染数据
+scripts/core.py             基础版渲染器
+scripts/styles.py           两风格渲染器
+scripts/export.py           PNG 与 PDF 导出
+scripts/scan_text.py        中文文案核对
+```
+
+## 许可
+
+MIT。版权归 WorkBuddy 用户所有。
