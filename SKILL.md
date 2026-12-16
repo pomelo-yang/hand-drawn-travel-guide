@@ -8,7 +8,7 @@ agent_created: true
 version: 1.0.1
 author: WorkBuddy 用户
 license: MIT
-iconUrl: https://raw.githubusercontent.com/pomelo-yang/hand-drawn-travel-guide/main/assets/icon-512.png
+iconUrl: https://skillhub-1388575217.cos.accelerate.myqcloud.com/skill-icons/uploads/867997/e736506518b34cef91024d6c13e4c5ef.png
 ---
 
 # 手绘风长图旅行攻略
