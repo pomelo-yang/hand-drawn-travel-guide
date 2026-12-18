@@ -127,12 +127,28 @@ jobs:
       - name: Publish to SkillHub
         id: publish
         run: |
-          python .github/scripts/skillhub_cli.py publish _publish \
-            --version "$PUB_VERSION" \
-            --changelog "$PUB_CHANGELOG" \
-            --host "$SKILLHUB_HOST" \
-            --token "$SKILLHUB_TOKEN" \
-            --json | tee publish_result.json
+          set -o pipefail
+          ok=0
+          for attempt in 1 2 3; do
+            echo "::notice::发布尝试 $attempt"
+            if python .github/scripts/skillhub_cli.py publish _publish \
+              --version "$PUB_VERSION" \
+              --changelog "$PUB_CHANGELOG" \
+              --host "$SKILLHUB_HOST" \
+              --token "$SKILLHUB_TOKEN" \
+              --json | tee publish_result.json; then
+              # CLI 仅在 HTTP 2xx 时退出 0，仍需在 body 中确认 ok=true（曾遇 522 被 tee 吞掉退出码）
+              if python -c "import json,sys; d=json.load(open('publish_result.json',encoding='utf-8')); sys.exit(0 if d.get('ok') is True else 1)"; then
+                ok=1
+                break
+              fi
+            fi
+            [ "$attempt" -lt 3 ] && sleep 20
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::SkillHub 发布失败（服务端错误或返回 ok!=true），详见 publish_result.json。版本已推送 GitHub，可到 SkillHub 个人中心手动更新重试。"
+            exit 1
+          fi
         env:
           SKILLHUB_TOKEN: ${{ secrets.SKILLHUB_TOKEN }}
 
