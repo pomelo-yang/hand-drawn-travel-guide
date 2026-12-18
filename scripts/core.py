@@ -690,15 +690,8 @@ def render_timeline():
     o.append(f'<text x="{TL_X+24}" y="{TL_Y+40}" font-family="{FONT_K}" font-size="23" fill="#2B2B2B" '
              f'font-weight="700">三日时间轴</text>')
     o.append(f'<text x="{TL_X+158}" y="{TL_Y+40}" font-family="{FONT_B}" font-size="14" fill="#8A7F68">'
-             f'横轴为一天内的时间，色块为当日安排，色块之间的虚线为转场车程</text>')
+             f'每格为一段行程，左上角为起始时间，色块之间的虚线为转场车程</text>')
     gx, gw = TL_X + 152, TL_W - 194
-    t0, t1 = 8.0, 20.0
-    for t in range(8, 21, 2):
-        x = gx + (t - t0) / (t1 - t0) * gw
-        o.append(f'<path d="M {x:.1f} {TL_Y+52} L {x:.1f} {TL_Y+TL_H-42}" stroke="#E2DAC6" '
-                 f'stroke-width="1.2" stroke-dasharray="3 5"/>')
-        o.append(f'<text x="{x:.1f}" y="{TL_Y+68}" font-family="{FONT_B}" font-size="12" '
-                 f'fill="#A79A80" text-anchor="middle">{t}:00</text>')
     for i, (dn, col, dname, segs) in enumerate(TL_DAYS):
         ry = TL_Y + 88 + i * 76
         o.append(f'<g transform="translate(0 {ry})">')
@@ -706,27 +699,34 @@ def render_timeline():
                  f'font-weight="700">Day {dn}</text>')
         o.append(f'<text x="{TL_X+24}" y="36" font-family="{FONT_B}" font-size="12" fill="#8A7F68">'
                  f'{esc(dname)}</text>')
-        prev_end = None
-        for seg in segs:
+        nseg = len(segs)
+        slot = gw / nseg
+        gap = 14
+        curx = gx
+        for j, seg in enumerate(segs):
             a, b, name, sub = seg[:4]
             mode = seg[4] if len(seg) > 4 else "car"
-            x1 = gx + (a - t0) / (t1 - t0) * gw
-            x2 = gx + (b - t0) / (t1 - t0) * gw
-            o.append(wobbly_rect(x1, 0, x2 - x1, 40, col, col, 1.4, 8, seed=int(a * 10) + dn))
-            o.append(f'<text x="{(x1+x2)/2:.1f}" y="17" font-family="{FONT_K}" font-size="14.5" '
+            bw = slot - gap
+            x1, x2 = curx, curx + bw
+            cx = (x1 + x2) / 2
+            o.append(wobbly_rect(x1, 0, bw, 40, col, col, 1.4, 8, seed=int(a * 10) + dn))
+            o.append(f'<text x="{x1+9:.1f}" y="14" font-family="{FONT_B}" font-size="10.5" '
+                     f'fill="#FFFFFF" opacity="0.85">{a:g}h</text>')
+            o.append(f'<text x="{cx:.1f}" y="17" font-family="{FONT_K}" font-size="14.5" '
                      f'fill="#FFFFFF" text-anchor="middle" font-weight="700">{esc(name)}</text>')
-            o.append(f'<text x="{(x1+x2)/2:.1f}" y="32" font-family="{FONT_B}" font-size="11.5" '
+            o.append(f'<text x="{cx:.1f}" y="32" font-family="{FONT_B}" font-size="11.5" '
                      f'fill="#FFFFFF" text-anchor="middle" opacity="0.88">{esc(sub)}</text>')
-            if prev_end is not None:
+            if j < nseg - 1:
+                nx1 = x2 + gap
                 mc = mode_color(mode, "#8A7F68")
-                o.append(f'<path d="M {prev_end:.1f} 20 L {x1:.1f} 20" stroke="{mc}" '
+                o.append(f'<path d="M {x2:.1f} 20 L {nx1:.1f} 20" stroke="{mc}" '
                          f'stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ah2)"/>')
-                if mode in MODES and x1 - prev_end >= 26:
-                    mx = (prev_end + x1) / 2
-                    o.append(f'<circle cx="{mx:.1f}" cy="20" r="9" fill="#FFFDF7" '
+                if mode in MODES and gap >= 18:
+                    mx = (x2 + nx1) / 2
+                    o.append(f'<circle cx="{mx:.1f}" cy="20" r="8" fill="#FFFDF7" '
                              f'stroke="{mc}" stroke-width="1.2"/>')
-                    o.append(mode_icon(mode, mx, 20, 13, mc))
-            prev_end = x2
+                    o.append(mode_icon(mode, mx, 20, 12, mc))
+            curx = nx1 if j < nseg - 1 else x2
         o.append('</g>')
         used = []
         for seg in segs:
