@@ -465,11 +465,11 @@ def weather_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
 
 
 # ---------------------------------------------------------------- 卡片
-CARD_X = 196
-CARD_W = W - M - CARD_X
+CARD_X = 60
+CARD_W = W - 2 * CARD_X
 IMG_W = 336
 TXT_X = CARD_X + IMG_W + 26
-TXT_W = W - M - TXT_X - 8
+TXT_W = CARD_X + CARD_W - TXT_X - 8
 
 
 def card_height(st):

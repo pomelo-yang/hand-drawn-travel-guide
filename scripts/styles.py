@@ -25,11 +25,11 @@ FONT_B = B.FONT_B
 FONT_M = "'Consolas','Courier New',monospace"
 
 MAP_X, MAP_Y, MAP_W, MAP_H = 60, 0, W - 120, 700
-CARD_X = 196
-CARD_W = W - M - CARD_X
+CARD_X = 60
+CARD_W = W - 2 * CARD_X
 IMG_W = 336
 TXT_X = CARD_X + IMG_W + 26
-TXT_W = W - M - TXT_X - 8
+TXT_W = CARD_X + CARD_W - TXT_X - 8
 TL_X, TL_Y, TL_W, TL_H = 60, 0, W - 120, 336
 
 DAYS = ["#B4452F", "#3A5A8C", "#5F7A45"]
