@@ -478,13 +478,22 @@ class Journal:
                      f'fill="{self.ink}">{esc(t)}</text>')
         o.append(f'<text x="{lx}" y="{ly+72}" font-family="{FONT_B}" font-size="12" fill="#A99775">'
                  f'示意图，非等比地理图，仅示点位与先后</text>')
-        # 指北针
-        nx, ny = MAP_X + MAP_W - 58, MAP_Y + 58
-        o.append(f'<g transform="rotate(-12 {nx} {ny})">'
-                 f'<path d="M {nx} {ny-28} L {nx+10} {ny+13} L {nx} {ny+4} L {nx-10} {ny+13} Z" '
-                 f'fill="#7B6E56" filter="url(#pen2)"/>'
-                 f'<text x="{nx}" y="{ny+31}" font-family="{FONT_K}" font-size="16" fill="#7B6E56" '
-                 f'text-anchor="middle">北</text></g>')
+        # 四向罗盘：东南西北。右上空处，避开节点与图例
+        nx, ny = MAP_X + MAP_W - 96, MAP_Y + MAP_H - 96
+        o.append(f'<circle cx="{nx}" cy="{ny}" r="46" fill="#FFFDF6" fill-opacity="0.9" '
+                 f'stroke="#B9A57C" stroke-width="1.8" filter="url(#pen2)"/>')
+        o.append(f'<circle cx="{nx}" cy="{ny}" r="5" fill="#7B6E56"/>')
+        o.append(f'<path d="M {nx} {ny-40} L {nx+8} {ny-8} L {nx} {ny-14} L {nx-8} {ny-8} Z" '
+                 f'fill="#C0392B" filter="url(#pen2)"/>')
+        o.append(f'<path d="M {nx} {ny+40} L {nx+8} {ny+8} L {nx} {ny+14} L {nx-8} {ny+8} Z" '
+                 f'fill="#7B6E56" filter="url(#pen2)"/>')
+        o.append(f'<path d="M {nx-40} {ny} L {nx-8} {ny+8} L {nx-14} {ny} L {nx-8} {ny-8} Z" '
+                 f'fill="#7B6E56" filter="url(#pen2)"/>')
+        o.append(f'<path d="M {nx+40} {ny} L {nx+8} {ny+8} L {nx+14} {ny} L {nx+8} {ny-8} Z" '
+                 f'fill="#7B6E56" filter="url(#pen2)"/>')
+        for dx, dy, t in ((0, -50, "北"), (0, 66, "南"), (-58, 6, "西"), (58, 6, "东")):
+            o.append(f'<text x="{nx+dx}" y="{ny+dy}" font-family="{FONT_K}" font-size="16" '
+                     f'fill="{self.ink}" text-anchor="middle" font-weight="700">{t}</text>')
         return "".join(o)
 
     # ---------------------------------------------------------- 卡片
@@ -942,12 +951,22 @@ class Marker:
                      f'fill="#E9F0F8">{esc(t)}</text>')
         o.append(f'<text x="{lx}" y="{ly+72}" font-family="{FONT_B}" font-size="12" fill="#5E7392">'
                  f'示意图，非等比地理图，仅示点位与先后</text>')
-        nx, ny = MAP_X + MAP_W - 58, MAP_Y + 58
-        o.append(f'<g transform="rotate(-12 {nx} {ny})">'
-                 f'<path d="M {nx} {ny-28} L {nx+10} {ny+13} L {nx} {ny+4} L {nx-10} {ny+13} Z" '
-                 f'fill="#8CA0B8" filter="url(#pen2)"/>'
-                 f'<text x="{nx}" y="{ny+31}" font-family="{FONT_B}" font-size="16" fill="#8CA0B8" '
-                 f'text-anchor="middle">北</text></g>')
+        # 四向罗盘：东南西北。右上空处，避开节点与图例
+        nx, ny = MAP_X + MAP_W - 96, MAP_Y + MAP_H - 96
+        o.append(f'<circle cx="{nx}" cy="{ny}" r="46" fill="#0B0F16" fill-opacity="0.85" '
+                 f'stroke="#2A3A52" stroke-width="1.8" filter="url(#pen2)"/>')
+        o.append(f'<circle cx="{nx}" cy="{ny}" r="5" fill="#AEC4DE"/>')
+        o.append(f'<path d="M {nx} {ny-40} L {nx+8} {ny-8} L {nx} {ny-14} L {nx-8} {ny-8} Z" '
+                 f'fill="#38E1FF" filter="url(#pen2)"/>')
+        o.append(f'<path d="M {nx} {ny+40} L {nx+8} {ny+8} L {nx} {ny+14} L {nx-8} {ny+8} Z" '
+                 f'fill="#8CA0B8" filter="url(#pen2)"/>')
+        o.append(f'<path d="M {nx-40} {ny} L {nx-8} {ny+8} L {nx-14} {ny} L {nx-8} {ny-8} Z" '
+                 f'fill="#8CA0B8" filter="url(#pen2)"/>')
+        o.append(f'<path d="M {nx+40} {ny} L {nx+8} {ny+8} L {nx+14} {ny} L {nx+8} {ny-8} Z" '
+                 f'fill="#8CA0B8" filter="url(#pen2)"/>')
+        for dx, dy, t in ((0, -50, "北"), (0, 66, "南"), (-58, 6, "西"), (58, 6, "东")):
+            o.append(f'<text x="{nx+dx}" y="{ny+dy}" font-family="{FONT_B}" font-size="16" '
+                     f'fill="#D4E0EE" text-anchor="middle" font-weight="700">{t}</text>')
         return "".join(o)
 
     def card_layout(self, st):
@@ -1156,6 +1175,14 @@ def build_pdf(style, out_html):
     if tc:
         blocks.append((f'<g transform="translate(0 {y})">{tc}</g>', th + 20, y))
         y += th + 20
+    gc, gh = transit_block(style)
+    if gc:
+        blocks.append((f'<g transform="translate(0 {y})">{gc}</g>', gh + 20, y))
+        y += gh + 20
+    pc, ph = packing_block(style)
+    if pc:
+        blocks.append((f'<g transform="translate(0 {y})">{pc}</g>', ph + 20, y))
+        y += ph + 20
     wc, wh = weather_block(style)
     if wc:
         blocks.append((f'<g transform="translate(0 {y})">{wc}</g>', wh + 20, y))
@@ -1223,6 +1250,36 @@ def transport_block(style):
                              sub=style.ink2, dark=dark, box=box)
 
 
+def transit_block(style):
+    if not B.TRANSIT:
+        return "", 0
+    dark = style.key == "b"
+    stroke = "#B9A57C" if not dark else "#2A3A52"
+    if dark:
+        box = (lambda x, y, w, h, f, s, sw=2, r=14, seed=None:
+               '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="%s" '
+               'stroke-width="%s" filter="url(#pen2)"/>' % (x, y, w, h, r, f, s, sw))
+    else:
+        box = wrect
+    return B.transit_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+                           sub=style.ink2, dark=dark, box=box)
+
+
+def packing_block(style):
+    if not B.PACKING:
+        return "", 0
+    dark = style.key == "b"
+    stroke = "#B9A57C" if not dark else "#2A3A52"
+    if dark:
+        box = (lambda x, y, w, h, f, s, sw=2, r=14, seed=None:
+               '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="%s" '
+               'stroke-width="%s" filter="url(#pen2)"/>' % (x, y, w, h, r, f, s, sw))
+    else:
+        box = wrect
+    return B.packing_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+                           sub=style.ink2, dark=dark, box=box)
+
+
 # ---------------------------------------------------------------- 天气面板
 def weather_block(style):
     if not B.WEATHER and not B.WEATHER_BACKUPS:
@@ -1249,6 +1306,12 @@ def build(style):
     tc, th = transport_block(style)
     if tc:
         body.append(f'<g transform="translate(0 {y})">{tc}</g>'); y += th + 20
+    gc, gh = transit_block(style)
+    if gc:
+        body.append(f'<g transform="translate(0 {y})">{gc}</g>'); y += gh + 20
+    pc, ph = packing_block(style)
+    if pc:
+        body.append(f'<g transform="translate(0 {y})">{pc}</g>'); y += ph + 20
     wc, wh = weather_block(style)
     if wc:
         body.append(f'<g transform="translate(0 {y})">{wc}</g>'); y += wh + 20

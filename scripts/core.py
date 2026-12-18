@@ -95,6 +95,14 @@ try:
 except ImportError:
     TRANSPORT = []
 try:
+    from trip_data import TRANSIT
+except ImportError:
+    TRANSIT = []
+try:
+    from trip_data import PACKING
+except ImportError:
+    PACKING = {}
+try:
     from trip_data import WEATHER, WEATHER_BACKUPS
 except ImportError:
     WEATHER, WEATHER_BACKUPS = {}, []
@@ -350,6 +358,149 @@ def transport_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
                      (x + 52, y + 84 + li * 15, FONT_B, sub, esc(ln)))
     o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">'
              '车次、班次与票价以购票页面或现场公示为准。</text>' %
+             (MAP_X + 24, y0 + hh - 14, FONT_B, sub))
+    return "".join(o), hh
+
+
+def transit_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
+                  sub="#7A6E56", dark=False, box=None):
+    """按规划行程路线的公共交通指引。每条含线路、换乘、时长、票价、适用日。返回 (svg, height)。"""
+    if not TRANSIT:
+        return "", 0
+    box = box or wobbly_rect
+    rows = int(math.ceil(len(TRANSIT) / 2.0))
+    hh = 70 + rows * 116 + 34
+    cw = (MAP_W - 60) / 2
+    o = [box(MAP_X, y0, MAP_W, hh, fill, stroke, 2.2, 18, seed=317)]
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="23" fill="%s" '
+             'font-weight="700">公共交通指引</text>' % (MAP_X + 24, y0 + 36, FONT_K, ink))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s">'
+             '按行程路线的地铁与公交衔接 · 可替代自驾段</text>' %
+             (MAP_X + 196, y0 + 36, FONT_B, sub))
+    for i, leg in enumerate(TRANSIT):
+        col, row = i % 2, i // 2
+        x = MAP_X + 20 + col * (cw + 20)
+        y = y0 + 70 + row * 116
+        mode = (leg.get("mode") or "metro").lower()
+        colr = mode_color(mode, dark=dark)
+        o.append(box(x, y, cw, 104, fill, colr, 1.4, 10, seed=340 + i))
+        o.append(mode_icon(mode, x + 28, y + 28, 22, colr, dark))
+        day = leg.get("day", "")
+        head = "%s 至 %s" % (leg.get("from", ""), leg.get("to", ""))
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="14.5" fill="%s" '
+                 'font-weight="700">%s</text>' % (x + 50, y + 24, FONT_K, ink, esc(head)))
+        if day:
+            dw = sum(wid(c, 11) for c in str(day)) + 16
+            o.append('<text x="%.0f" y="%d" font-family="%s" font-size="11" fill="%s" '
+                     'text-anchor="end">%s</text>' % (x + cw - 12, y + 24, FONT_B, colr, esc(str(day))))
+        line = leg.get("line", "")
+        if line:
+            # 实底 chip：避免 rotate+filter 组合导致填充丢失、白字不可读
+            chip_w = int(sum(wid(c, 12) for c in line)) + 18
+            o.append('<rect x="%d" y="%d" width="%d" height="22" rx="6" fill="%s"/>' %
+                     (x + 50, y + 32, chip_w, colr))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="#FFFFFF" '
+                     'font-weight="700">%s</text>' %
+                     (x + 50 + 9, y + 47, FONT_K, esc(line)))
+        dur = leg.get("duration", "")
+        fare = leg.get("fare", "")
+        tail = " · ".join([s for s in (dur, fare) if s])
+        if tail:
+            o.append('<text x="%.0f" y="%d" font-family="%s" font-size="12" fill="%s" '
+                     'text-anchor="end">%s</text>' % (x + cw - 12, y + 48, FONT_B, sub, esc(tail)))
+        transfer = leg.get("transfer", "")
+        if transfer:
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">%s</text>' %
+                     (x + 50, y + 72, FONT_B, sub, esc("换乘 · " + transfer)))
+        detail = leg.get("detail", "")
+        for li, ln in enumerate(wrap(detail, cw - 76, 11.5)[:2]):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="11.5" fill="%s">%s</text>' %
+                     (x + 50, y + 88 + li * 14, FONT_B, sub, esc(ln)))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">'
+             '线路、班次与票价以当地地铁官方 App 或现场公示为准。</text>' %
+             (MAP_X + 24, y0 + hh - 14, FONT_B, sub))
+    return "".join(o), hh
+
+
+def packing_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
+                  sub="#7A6E56", dark=False, box=None):
+    """行前物品准备清单。分类分组 + 特殊人群醒目提醒。返回 (svg, height)。"""
+    if not PACKING:
+        return "", 0
+    box = box or wobbly_rect
+    groups = PACKING.get("groups", [])
+    specials = PACKING.get("special", [])
+    # 分类两列排布，每类标题 + 表头 + 条目；特殊人群块整宽置底
+    rows = int(math.ceil(len(groups) / 2.0))
+    per = 27
+    head_h = 24
+    unit = 26 + head_h + per * 3 + 12
+    group_h = rows * unit
+    sp_h = 0
+    for sp in specials:
+        nl = len(wrap(sp.get("detail", ""), MAP_W - 120, 12))
+        sp_h += (34 + nl * 16 + 10) + 12
+    hh = 70 + group_h + sp_h + 40
+    cw = (MAP_W - 60) / 2
+    o = [box(MAP_X, y0, MAP_W, hh, fill, stroke, 2.2, 18, seed=411)]
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="23" fill="%s" '
+             'font-weight="700">行前物品准备清单</text>' % (MAP_X + 24, y0 + 36, FONT_K, ink))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s">'
+             '勾选已备 · 自填数量 · 特殊人群与事项单独核对</text>' % (MAP_X + 250, y0 + 36, FONT_B, sub))
+    gy = y0 + 66
+    for i, g in enumerate(groups):
+        col, row = i % 2, i // 2
+        x = MAP_X + 20 + col * (cw + 20)
+        y = gy + row * unit
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="16" fill="%s" '
+                 'font-weight="700">▍%s</text>' % (x, y + 18, FONT_K, ink, esc(g.get("title", ""))))
+        # 表头：勾选 / 物品种类 / 数量（自填）
+        hy = y + 42
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="11" fill="%s">'
+                 '✓</text>' % (x + 8, hy, FONT_B, sub))
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="11" fill="%s">'
+                 '物品种类</text>' % (x + 30, hy, FONT_B, sub))
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="11" fill="%s" '
+                 'text-anchor="end">数量</text>' % (x + cw - 12, hy, FONT_B, sub))
+        o.append('<path d="M %d %d L %d %d" stroke="%s" stroke-width="1" opacity="0.5"/>' %
+                 (x, hy + 6, x + cw, hy + 6, stroke))
+        items = g.get("items", [])
+        for li, raw in enumerate(items[:3]):
+            name = raw.get("name", "") if isinstance(raw, dict) else str(raw)
+            preset = raw.get("qty", "") if isinstance(raw, dict) else ""
+            iy = y + head_h + 44 + li * per
+            # 勾选框（打印后手动勾选）
+            o.append('<rect x="%d" y="%d" width="16" height="16" rx="3" fill="none" '
+                     'stroke="%s" stroke-width="1.8"/>' % (x + 2, iy - 14, stroke))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s">%s</text>' %
+                     (x + 30, iy, FONT_B, ink, esc(name)))
+            # 数量填写格：右端方框，预填 qty 时显示，否则留空供手写
+            qx = x + cw - 62
+            qy = iy - 15
+            o.append('<rect x="%d" y="%d" width="50" height="20" rx="3" fill="none" '
+                     'stroke="%s" stroke-width="1.2" opacity="0.85"/>' % (qx, qy, stroke))
+            if preset:
+                o.append('<text x="%d" y="%d" font-family="%s" font-size="11" fill="%s" '
+                         'text-anchor="middle">%s</text>' %
+                         (qx + 25, iy, FONT_B, ink, esc(str(preset))))
+    sy = gy + group_h + 6
+    for spi, sp in enumerate(specials):
+        sptag = sp.get("tag", "特别注意")
+        detail = sp.get("detail", "")
+        dlines = wrap(detail, MAP_W - 120, 12)
+        nlines = len(dlines)
+        bh = 34 + nlines * 16 + 10
+        o.append(box(MAP_X + 20, sy, MAP_W - 40, bh, fill, D1, 2, 10, seed=430 + spi))
+        # 标签用红色粗体直接写在框内首行，避免 chip 压框线导致文字被裁
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="15" fill="%s" '
+                 'font-weight="700">▍%s</text>' %
+                 (MAP_X + 38, sy + 24, FONT_K, D1, esc(sptag)))
+        for li, ln in enumerate(dlines):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">%s</text>' %
+                     (MAP_X + 44, sy + 44 + li * 16, FONT_B, ink, esc(ln)))
+        sy += bh + 12
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">'
+             '药品剂量、过敏与婴幼儿用品按随行成员实际情况调整。</text>' %
              (MAP_X + 24, y0 + hh - 14, FONT_B, sub))
     return "".join(o), hh
 
@@ -675,13 +826,22 @@ def render_map():
                  f'fill="#4A4436">{esc(t)}</text>')
     o.append(f'<text x="{lx}" y="{ly+74}" font-family="{FONT_B}" font-size="12.5" fill="#8A7F68">'
              f'示意图，非等比地理图，仅示点位与先后</text>')
-    # 指北针
-    nx, ny = MAP_X + MAP_W - 58, MAP_Y + 58
-    o.append(f'<g transform="rotate(-12 {nx} {ny})">'
-             f'<path d="M {nx} {ny-28} L {nx+10} {ny+13} L {nx} {ny+4} L {nx-10} {ny+13} Z" '
-             f'fill="#6E6552" filter="url(#rough2)"/>'
-             f'<text x="{nx}" y="{ny+31}" font-family="{FONT_K}" font-size="16" fill="#6E6552" '
-             f'text-anchor="middle">北</text></g>')
+    # 四向罗盘：东南西北。位置在地图右上，避开节点与图例
+    nx, ny = MAP_X + MAP_W - 96, MAP_Y + MAP_H - 96
+    o.append(f'<circle cx="{nx}" cy="{ny}" r="46" fill="#FFFDF7" fill-opacity="0.88" '
+             f'stroke="#9DB8A8" stroke-width="1.8" filter="url(#rough2)"/>')
+    o.append(f'<circle cx="{nx}" cy="{ny}" r="5" fill="#6E6552"/>')
+    o.append(f'<path d="M {nx} {ny-40} L {nx+8} {ny-8} L {nx} {ny-14} L {nx-8} {ny-8} Z" '
+             f'fill="#C0392B" filter="url(#rough2)"/>')
+    o.append(f'<path d="M {nx} {ny+40} L {nx+8} {ny+8} L {nx} {ny+14} L {nx-8} {ny+8} Z" '
+             f'fill="#6E6552" filter="url(#rough2)"/>')
+    o.append(f'<path d="M {nx-40} {ny} L {nx-8} {ny+8} L {nx-14} {ny} L {nx-8} {ny-8} Z" '
+             f'fill="#6E6552" filter="url(#rough2)"/>')
+    o.append(f'<path d="M {nx+40} {ny} L {nx+8} {ny+8} L {nx+14} {ny} L {nx+8} {ny-8} Z" '
+             f'fill="#6E6552" filter="url(#rough2)"/>')
+    for dx, dy, t in ((0, -50, "北"), (0, 66, "南"), (-58, 6, "西"), (58, 6, "东")):
+        o.append(f'<text x="{nx+dx}" y="{ny+dy}" font-family="{FONT_K}" font-size="16" '
+                 f'fill="#3E3A2E" text-anchor="middle" font-weight="700">{t}</text>')
     return "".join(o)
 
 
@@ -859,6 +1019,12 @@ def build_pages():
     if TRANSPORT:
         tc, th = transport_panel(0)
         blocks.append(("transport", (tc, th)))
+    gc, gh = transit_panel(0)
+    if gc:
+        blocks.append(("transit", (gc, gh)))
+    pc, ph = packing_panel(0)
+    if pc:
+        blocks.append(("packing", (pc, ph)))
     wc, wh = weather_panel(0)
     if wc:
         blocks.append(("weather", (wc, wh)))
@@ -877,7 +1043,7 @@ def build_pages():
             blk = (render_cover(0)[0], 196 + 18)
         elif kind == "timeline":
             blk = (render_timeline(), TL_H + 20)
-        elif kind in ("transport", "weather"):
+        elif kind in ("transport", "transit", "packing", "weather"):
             blk = (payload[0], payload[1] + 20)
         elif kind == "map":
             blk = (render_map(), MAP_H + 20)
@@ -926,6 +1092,12 @@ def main():
     tc, th = transport_panel(0)
     if tc:
         body.append(f'<g transform="translate(0 {y})">{tc}</g>'); y += th + 20
+    gc, gh = transit_panel(0)
+    if gc:
+        body.append(f'<g transform="translate(0 {y})">{gc}</g>'); y += gh + 20
+    pc, ph = packing_panel(0)
+    if pc:
+        body.append(f'<g transform="translate(0 {y})">{pc}</g>'); y += ph + 20
     wc, wh = weather_panel(0)
     if wc:
         body.append(f'<g transform="translate(0 {y})">{wc}</g>'); y += wh + 20
