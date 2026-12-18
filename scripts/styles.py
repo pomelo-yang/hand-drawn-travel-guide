@@ -490,8 +490,8 @@ class Journal:
             rh = max(28, len(lines) * 20 + 8)
             rows.append((lb, lines, rh))
             h += rh
-        al = wrap(st["allergy"], TXT_W - 66, 13)[:3]
-        h += len(al) * 18 + 26
+        al = wrap(st["allergy"], TXT_W - 66, 13)
+        h += len(al) * 18 + 62
         photo_h = 252 + 30 + 12
         return rows, al, max(h, photo_h) + 26
 
@@ -542,7 +542,7 @@ class Journal:
                          f'font-size="14.5" fill="#4A4234">{esc(ln)}</text>')
             y += rh
         # 过敏：胶带条
-        abox = len(al) * 18 + 42
+        abox = len(al) * 18 + 58
         o.append(f'<g transform="rotate(-0.6 {TXT_X+TXT_W/2:.0f} {y+abox/2:.0f})">'
                  f'{wrect(TXT_X, y, TXT_W, abox, "#F7EED2", "#C9B27A", 1.4, 8, seed=idx+61)}</g>')
         o.append(f'<circle cx="{TXT_X+20}" cy="{y+20}" r="10" fill="#C08A1C" filter="url(#pen2)"/>')
@@ -929,8 +929,8 @@ class Marker:
             rh = max(28, len(lines) * 20 + 8)
             rows.append((lb, lines, rh))
             h += rh
-        al = wrap(st["allergy"], TXT_W - 66, 13)[:3]
-        h += len(al) * 18 + 30
+        al = wrap(st["allergy"], TXT_W - 66, 13)
+        h += len(al) * 18 + 58
         photo_h = 252 + 12
         return rows, al, max(h, photo_h) + 26
 
@@ -986,7 +986,7 @@ class Marker:
                          f'font-size="14.5" fill="#D4E0EE">{esc(ln)}</text>')
             y += rh
         # 过敏
-        abox = len(al) * 18 + 44
+        abox = len(al) * 18 + 58
         o.append(f'<rect x="{TXT_X}" y="{y}" width="{TXT_W}" height="{abox}" rx="10" fill="#FF6B8A" '
                  f'fill-opacity="0.07" stroke="#FF6B8A" stroke-width="1.5" stroke-dasharray="7 5" '
                  f'filter="url(#pen2)"/>')

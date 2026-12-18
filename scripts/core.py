@@ -477,8 +477,8 @@ def card_height(st):
     for lb, txt in st["info"]:
         lines = wrap(txt, TXT_W - 78, 14.5)
         h += max(28, len(lines) * 20 + 8)
-    al = len(wrap(st["allergy"], TXT_W - 60, 13)[:3])
-    h += al * 18 + 20                         # 过敏条
+    al = len(wrap(st["allergy"], TXT_W - 60, 13))
+    h += al * 18 + 58                         # 过敏条
     h += 46                                   # 底部余量
     return h
 
@@ -576,13 +576,13 @@ def render_card(st, idx):
                      f'font-size="14.5" fill="#3A3A3A">{esc(ln)}</text>')
         y += max(28, len(lines) * 20 + 8)
     # 过敏条
-    alines = wrap(st["allergy"], TXT_W - 60, 13)[:3]
-    abox = alines.__len__() * 18 + 20
+    alines = wrap(st["allergy"], TXT_W - 60, 13)
+    abox = len(alines) * 18 + 58
     o.append(wobbly_rect(TXT_X, y - 2, TXT_W, abox, "#F3EEFF", "#A78BD6", 1.4, 10, seed=idx + 61))
-    o.append(f'<text x="{TXT_X+12}" y="{y+21}" font-family="{FONT_K}" font-size="14.5" fill="#5B3FA8" '
-             f'font-weight="700">过敏</text>')
+    o.append(f'<text x="{TXT_X+12}" y="{y+25}" font-family="{FONT_K}" font-size="14.5" fill="#5B3FA8" '
+             f'font-weight="700">过敏提醒</text>')
     for i, ln in enumerate(alines):
-        o.append(f'<text x="{TXT_X+12}" y="{y+21+i*18}" font-family="{FONT_B}" font-size="13" '
+        o.append(f'<text x="{TXT_X+12}" y="{y+45+i*18}" font-family="{FONT_B}" font-size="13" '
                  f'fill="#4A3A78">{esc(ln)}</text>')
     o.append('</g>')
     return "".join(o), h
