@@ -30,7 +30,7 @@ CARD_W = W - 2 * CARD_X
 IMG_W = 336
 TXT_X = CARD_X + IMG_W + 26
 TXT_W = CARD_X + CARD_W - TXT_X - 8
-TL_X, TL_Y, TL_W, TL_H = 60, 0, W - 120, 336
+TL_X, TL_Y, TL_W, TL_H = 60, 0, W - 120, 356
 
 DAYS = ["#B4452F", "#3A5A8C", "#5F7A45"]
 
@@ -307,7 +307,7 @@ class Journal:
         o.append(f'<text x="{TL_X+26}" y="{TL_Y+52}" font-family="{FONT_K}" font-size="24" '
                  f'fill="{self.ink}" font-weight="700">三日手账时间轴</text>')
         o.append(f'<text x="{TL_X+232}" y="{TL_Y+52}" font-family="{FONT_B}" font-size="14" '
-                 f'fill="{self.ink2}">每格为一段行程，左上角为起始时间，纸条之间箭头为转场车程</text>')
+                 f'fill="{self.ink2}">每格为一段行程，纸条下方为起始时间（24 小时制），纸条之间箭头为转场车程</text>')
         gx, gw = TL_X + 152, TL_W - 194
         for i, (dn, col, dname, segs) in enumerate(TL_DAYS):
             ry = TL_Y + 96 + i * 76
@@ -317,8 +317,14 @@ class Journal:
                      f'{wrect(TL_X+22, -12, 84, 46, col, col, 1.6, 8, seed=41+i)}'
                      f'<text x="{TL_X+64:.0f}" y="18" font-family="{FONT_M}" font-size="18" '
                      f'fill="#FFFDF6" text-anchor="middle" font-weight="700">D{dn}</text></g>')
-            o.append(f'<text x="{TL_X+24}" y="58" font-family="{FONT_B}" font-size="12" '
-                     f'fill="{self.ink2}">{esc(dname)}</text>')
+            _dp = dname.split(" · ", 1)
+            _d1 = _dp[0]
+            _d2 = _dp[1] if len(_dp) > 1 else ""
+            o.append(f'<text x="{TL_X+18}" y="50" font-family="{FONT_B}" font-size="10.5" '
+                     f'fill="{self.ink2}">{esc(_d1)}</text>')
+            if _d2:
+                o.append(f'<text x="{TL_X+18}" y="63" font-family="{FONT_B}" font-size="10.5" '
+                         f'fill="{self.ink2}">{esc(_d2)}</text>')
             nseg = len(segs)
             slot = gw / nseg
             gap = 14
@@ -332,8 +338,8 @@ class Journal:
                 fsz, subt = fit_block(x1, x2, name, sub)
                 o.append(f'<g transform="rotate({-0.6 if j%2 else 0.6:.1f} {cx:.1f} 20)">'
                          f'{wrect(x1, 0, bw, 40, col, col, 1.4, 7, seed=int(a*10)+dn)}'
-                         f'<text x="{x1+9:.1f}" y="14" font-family="{FONT_M}" font-size="10.5" '
-                         f'fill="#FFFDF6" opacity="0.82">{a:g}h</text>'
+                         f'<text x="{x1+4:.1f}" y="54" font-family="{FONT_M}" font-size="11" '
+                         f'fill="{col}" font-weight="700">{B.hhmm(a)}</text>'
                          f'<text x="{cx:.1f}" y="{19 if subt else 26}" font-family="{FONT_K}" '
                          f'font-size="{fsz:.1f}" fill="#FFFDF6" text-anchor="middle" '
                          f'font-weight="700">{esc(name)}</text>')
@@ -756,15 +762,21 @@ class Marker:
         o.append(f'<text x="{TL_X+26}" y="{TL_Y+50}" font-family="{FONT_B}" font-size="24" '
                  f'fill="#FFFFFF" font-weight="800">三日时间轴</text>')
         o.append(f'<text x="{TL_X+166}" y="{TL_Y+50}" font-family="{FONT_B}" font-size="14" '
-                 f'fill="{self.ink2}">每格为一段行程，左上角为起始时间，霓虹条之间箭头为转场车程</text>')
+                 f'fill="{self.ink2}">每格为一段行程，霓虹条下方为起始时间（24 小时制），条间箭头为转场车程</text>')
         gx, gw = TL_X + 152, TL_W - 194
         for i, (dn, col, dname, segs) in enumerate(TL_DAYS):
             ry = TL_Y + 92 + i * 76
             o.append(f'<g transform="translate(0 {ry})">')
             o.append(f'<text x="{TL_X+24}" y="18" font-family="{FONT_M}" font-size="18" fill="{col}" '
                      f'font-weight="700" filter="url(#glows)">DAY {dn}</text>')
-            o.append(f'<text x="{TL_X+24}" y="38" font-family="{FONT_B}" font-size="12" '
-                     f'fill="{self.ink2}">{esc(dname)}</text>')
+            _dp = dname.split(" · ", 1)
+            _d1 = _dp[0]
+            _d2 = _dp[1] if len(_dp) > 1 else ""
+            o.append(f'<text x="{TL_X+18}" y="30" font-family="{FONT_B}" font-size="10.5" '
+                     f'fill="{self.ink2}">{esc(_d1)}</text>')
+            if _d2:
+                o.append(f'<text x="{TL_X+18}" y="43" font-family="{FONT_B}" font-size="10.5" '
+                         f'fill="{self.ink2}">{esc(_d2)}</text>')
             nseg = len(segs)
             slot = gw / nseg
             gap = 14
@@ -780,8 +792,8 @@ class Marker:
                          f'<rect x="{x1:.1f}" y="0" width="{bw:.1f}" height="42" rx="8" '
                          f'fill="{col}" fill-opacity="0.22" stroke="{col}" stroke-width="1.8" '
                          f'filter="url(#pen2)"/></g>')
-                o.append(f'<text x="{x1+9:.1f}" y="14" font-family="{FONT_M}" font-size="10.5" '
-                         f'fill="{col}" opacity="0.85">{a:g}h</text>')
+                o.append(f'<text x="{x1+4:.1f}" y="55" font-family="{FONT_M}" font-size="11" '
+                         f'fill="{col}" font-weight="700">{B.hhmm(a)}</text>')
                 o.append(f'<text x="{cx:.1f}" y="{19 if subt else 27}" font-family="{FONT_B}" '
                          f'font-size="{fsz:.1f}" fill="{col}" text-anchor="middle" '
                          f'font-weight="700">{esc(name)}</text>')

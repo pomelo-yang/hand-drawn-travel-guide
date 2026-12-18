@@ -21,6 +21,12 @@ FONT_K = "'KaiTi','STKaiti','楷体','Microsoft YaHei',sans-serif"
 FONT_B = "'Microsoft YaHei','PingFang SC','SimHei',sans-serif"
 
 
+def hhmm(t):
+    """把浮点小时（如 8.5）转成 24 小时制 HH:MM（如 08:30）。"""
+    total = int(round(float(t) * 60))
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
 def esc(s):
     return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
              .replace('"', "&quot;"))
@@ -681,7 +687,7 @@ def render_map():
 
 # ---------------------------------------------------------------- 横向时间轴
 TL_X, TL_Y, TL_W = 60, 0, W - 120
-TL_H = 336
+TL_H = 356
 
 
 def render_timeline():
@@ -690,15 +696,21 @@ def render_timeline():
     o.append(f'<text x="{TL_X+24}" y="{TL_Y+40}" font-family="{FONT_K}" font-size="23" fill="#2B2B2B" '
              f'font-weight="700">三日时间轴</text>')
     o.append(f'<text x="{TL_X+158}" y="{TL_Y+40}" font-family="{FONT_B}" font-size="14" fill="#8A7F68">'
-             f'每格为一段行程，左上角为起始时间，色块之间的虚线为转场车程</text>')
+             f'每格为一段行程，色块下方为起始时间（24 小时制），色块之间的虚线为转场车程</text>')
     gx, gw = TL_X + 152, TL_W - 194
     for i, (dn, col, dname, segs) in enumerate(TL_DAYS):
         ry = TL_Y + 88 + i * 76
         o.append(f'<g transform="translate(0 {ry})">')
         o.append(f'<text x="{TL_X+24}" y="16" font-family="{FONT_K}" font-size="19" fill="{col}" '
                  f'font-weight="700">Day {dn}</text>')
-        o.append(f'<text x="{TL_X+24}" y="36" font-family="{FONT_B}" font-size="12" fill="#8A7F68">'
-                 f'{esc(dname)}</text>')
+        _dp = dname.split(" · ", 1)
+        _d1 = _dp[0]
+        _d2 = _dp[1] if len(_dp) > 1 else ""
+        o.append(f'<text x="{TL_X+18}" y="32" font-family="{FONT_B}" font-size="10.5" fill="#8A7F68">'
+                 f'{esc(_d1)}</text>')
+        if _d2:
+            o.append(f'<text x="{TL_X+18}" y="45" font-family="{FONT_B}" font-size="10.5" fill="#8A7F68">'
+                     f'{esc(_d2)}</text>')
         nseg = len(segs)
         slot = gw / nseg
         gap = 14
@@ -710,8 +722,8 @@ def render_timeline():
             x1, x2 = curx, curx + bw
             cx = (x1 + x2) / 2
             o.append(wobbly_rect(x1, 0, bw, 40, col, col, 1.4, 8, seed=int(a * 10) + dn))
-            o.append(f'<text x="{x1+9:.1f}" y="14" font-family="{FONT_B}" font-size="10.5" '
-                     f'fill="#FFFFFF" opacity="0.85">{a:g}h</text>')
+            o.append(f'<text x="{x1+4:.1f}" y="54" font-family="{FONT_B}" font-size="11" '
+                     f'fill="{col}" font-weight="700">{hhmm(a)}</text>')
             o.append(f'<text x="{cx:.1f}" y="17" font-family="{FONT_K}" font-size="14.5" '
                      f'fill="#FFFFFF" text-anchor="middle" font-weight="700">{esc(name)}</text>')
             o.append(f'<text x="{cx:.1f}" y="32" font-family="{FONT_B}" font-size="11.5" '
