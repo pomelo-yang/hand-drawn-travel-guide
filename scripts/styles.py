@@ -564,11 +564,6 @@ class Journal:
 
     # ---------------------------------------------------------- 清单
     def tips(self, y0):
-        o = []
-        o.append(f'<g transform="translate(0 {y0})">')
-        o.append(f'<text x="{MAP_X}" y="0" font-family="{FONT_K}" font-size="23" fill="{self.ink}" '
-                 f'font-weight="700">出发前确认清单</text>')
-        o.append(f'<path d="M {MAP_X} 12 L {MAP_X+W-120} 12" stroke="#B9A57C" stroke-width="2"/>')
         left = [
             "酒店停车是否免费，电话 +86 25 5281 1888",
             "酒店要求无烟无宠房型，撤走房内毛绒玩具",
@@ -587,55 +582,77 @@ class Journal:
             "ETC 正常，导航设为避开拥堵",
             "南博与科技馆周一二闭馆，核对每日开放安排",
         ]
+        n = max(len(left), len(right))
+        body_top = 66
+        rowh = 27
+        ph = body_top + n * rowh + 30
+        o = []
+        o.append(f'<g transform="translate(0 {y0})">')
+        o.append(f'<g filter="url(#sh)">{wrect(CARD_X, 0, CARD_W, ph, self.panel, "#B9A57C", 2, 14, seed=181)}</g>')
+        o.append(self.highlighter(MAP_X - 2, 14, 214, "#F3D46A", 14, seed=181))
+        o.append(f'<text x="{MAP_X}" y="36" font-family="{FONT_K}" font-size="26" fill="{self.ink}" '
+                 f'font-weight="700">出发前确认清单</text>')
         for ci, col in enumerate([left, right]):
             x = MAP_X + 8 + ci * ((W - 120) / 2)
             hd = "必办" if ci == 0 else "复核"
-            o.append(f'<g transform="rotate({-1.4 if ci==0 else 1.2} {x+26:.0f} 0)">'
-                     f'{wrect(x, -16, 56, 26, self.accent[ci], self.accent[ci], 1.2, 5, seed=61+ci)}'
-                     f'<text x="{x+28:.0f}" y="3" font-family="{FONT_K}" font-size="16" fill="#FFFDF6" '
-                     f'text-anchor="middle" font-weight="700">{hd}</text></g>')
+            chip, cw, ch = self.chip(x, 46, hd, self.accent[ci], 15)
+            o.append(chip)
             for i, t in enumerate(col):
-                o.append(f'<g transform="translate({x} {30+i*26})">'
-                         f'<rect x="2" y="2" width="15" height="15" rx="2" fill="none" '
-                         f'stroke="{self.accent[ci]}" stroke-width="2" filter="url(#pen2)"/>'
-                         f'<text x="30" y="15" font-family="{FONT_B}" font-size="14" fill="#4A4234">'
+                yy = body_top + 8 + i * rowh
+                o.append(f'<g transform="translate({x} {yy})">'
+                         f'<rect x="2" y="2" width="16" height="16" rx="2" fill="none" '
+                         f'stroke="{self.accent[ci]}" stroke-width="2.2" filter="url(#pen2)"/>'
+                         f'<text x="30" y="16" font-family="{FONT_B}" font-size="15" fill="#3E362A">'
                          f'{esc(t)}</text></g>')
         o.append('</g>')
-        return "".join(o), 30 + 7 * 26 + 26
+        return "".join(o), ph
 
     # ---------------------------------------------------------- 信源
     def footer(self, y0):
-        o = []
-        o.append(f'<g transform="translate(0 {y0})">')
-        o.append(f'<text x="{MAP_X}" y="22" font-family="{FONT_K}" font-size="22" fill="{self.ink}" '
-                 f'font-weight="700">信息来源</text>')
-        o.append(f'<path d="M {MAP_X} 32 L {MAP_X+W-120} 32" stroke="#B9A57C" stroke-width="2"/>')
         colw = (W - 120) / 2 - 14
         half = (len(SOURCES) + 1) // 2
-        ymax = 58
+        note = ("平台报价与游客反馈均为参考，以现场公示、电话确认和实时导航为准。"
+                "用药剂量须由医生按孩子体重确定。生成日期 2026 年 12 月 15 日。")
+        col_end = []
+        for ci in range(2):
+            sub = SOURCES[ci * half:(ci + 1) * half]
+            yy = 70
+            for (n, t, u, d) in sub:
+                yy += 18 + len(wrap(d, colw - 30, 13)) * 16 + 10
+            col_end.append(yy)
+        sep = max(col_end) + 10
+        nlines = wrap(note, W - 190, 13)
+        boxh = 44 + len(nlines) * 20
+        ph = sep + 18 + boxh + 28
+        o = []
+        o.append(f'<g transform="translate(0 {y0})">')
+        o.append(f'<g filter="url(#sh)">{wrect(CARD_X, 0, CARD_W, ph, self.panel, "#B9A57C", 2, 14, seed=191)}</g>')
+        o.append(self.highlighter(MAP_X - 2, 14, 158, "#F3D46A", 14, seed=191))
+        o.append(f'<text x="{MAP_X}" y="36" font-family="{FONT_K}" font-size="26" fill="{self.ink}" '
+                 f'font-weight="700">信息来源</text>')
         for ci in range(2):
             sub = SOURCES[ci * half:(ci + 1) * half]
             x = MAP_X + 6 + ci * ((W - 120) / 2)
-            yy = 58
+            yy = 70
             for (n, t, u, d) in sub:
-                o.append(f'<circle cx="{x+5}" cy="{yy-5}" r="4.5" fill="{self.accent[ci]}"/>')
-                o.append(f'<text x="{x+18}" y="{yy}" font-family="{FONT_B}" font-size="12.5" '
-                         f'fill="#4A4234"><tspan font-weight="800">{n}</tspan> {esc(t)}</text>')
-                for li, ln in enumerate(wrap(d, colw - 30, 12)):
-                    o.append(f'<text x="{x+18}" y="{yy+16+li*15}" font-family="{FONT_B}" font-size="12" '
-                             f'fill="{self.ink2}">{esc(ln)}</text>')
-                yy += 16 + len(wrap(d, colw - 30, 12)) * 15 + 10
-                ymax = max(ymax, yy)
-        sep = ymax + 12
-        o.append(f'<path d="M {MAP_X} {sep} L {MAP_X+W-120} {sep}" stroke="#B9A57C" stroke-width="2"/>')
-        note = ("平台报价与游客反馈均为参考，以现场公示、电话确认和实时导航为准。"
-                "用药剂量须由医生按孩子体重确定。生成日期 2026 年 12 月 15 日。")
-        nlines = wrap(note, W - 140, 12.5)
+                o.append(f'<circle cx="{x+7}" cy="{yy-4}" r="5" fill="{self.accent[ci]}"/>')
+                o.append(f'<text x="{x+20}" y="{yy}" font-family="{FONT_B}" font-size="13.5" '
+                         f'fill="#3E362A"><tspan font-weight="800">{n}</tspan> {esc(t)}</text>')
+                for li, ln in enumerate(wrap(d, colw - 30, 13)):
+                    o.append(f'<text x="{x+20}" y="{yy+18+li*16}" font-family="{FONT_B}" font-size="13" '
+                             f'fill="#4A4234">{esc(ln)}</text>')
+                yy += 18 + len(wrap(d, colw - 30, 13)) * 16 + 10
+        o.append(f'<path d="M {MAP_X+6} {sep} L {MAP_X+W-120} {sep}" stroke="#B9A57C" stroke-width="1.6"/>')
+        o.append(f'<g transform="rotate(-0.4 {W/2:.0f} {sep+18+boxh/2:.0f})">'
+                 f'{wrect(MAP_X+6, sep+14, W-132, boxh, "#F7EED2", "#C9B27A", 1.4, 9, seed=193)}</g>')
+        o.append(f'<circle cx="{MAP_X+24}" cy="{sep+36}" r="9" fill="#C08A1C" filter="url(#pen2)"/>')
+        o.append(f'<text x="{MAP_X+24}" y="{sep+40}" font-family="{FONT_B}" font-size="12" '
+                 f'fill="#FFFDF6" text-anchor="middle" font-weight="700">!</text>')
         for i, ln in enumerate(nlines):
-            o.append(f'<text x="{MAP_X+6}" y="{sep+26+i*17}" font-family="{FONT_B}" font-size="12.5" '
-                     f'fill="#A99775">{esc(ln)}</text>')
+            o.append(f'<text x="{MAP_X+42}" y="{sep+40+i*20}" font-family="{FONT_B}" font-size="13" '
+                     f'fill="#4A4234">{esc(ln)}</text>')
         o.append('</g>')
-        return "".join(o), sep + 26 + len(nlines) * 17 + 18
+        return "".join(o), ph
 
     def page_svg(self, body, h):
         return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" width="{W}" height="{h}">
@@ -1011,11 +1028,6 @@ class Marker:
         return "".join(o), h
 
     def tips(self, y0):
-        o = []
-        o.append(f'<g transform="translate(0 {y0})">')
-        o.append(f'<text x="{MAP_X}" y="0" font-family="{FONT_B}" font-size="23" fill="#FFFFFF" '
-                 f'font-weight="800">出发前确认清单</text>')
-        o.append(f'<path d="M {MAP_X} 12 L {MAP_X+W-120} 12" stroke="#2A3A52" stroke-width="2"/>')
         left = [
             "酒店停车是否免费，电话 +86 25 5281 1888",
             "酒店要求无烟无宠房型，撤走房内毛绒玩具",
@@ -1034,53 +1046,88 @@ class Marker:
             "ETC 正常，导航设为避开拥堵",
             "南博与科技馆周一二闭馆，核对每日开放安排",
         ]
-        for ci, col in enumerate([left, right]):
-            x = MAP_X + 8 + ci * ((W - 120) / 2)
-            hd = "必办" if ci == 0 else "复核"
-            o.append(f'<text x="{x}" y="4" font-family="{FONT_B}" font-size="16" '
-                     f'fill="{self.accent[ci]}" font-weight="700" filter="url(#glows)">{hd}</text>')
-            for i, t in enumerate(col):
-                o.append(f'<g transform="translate({x} {30+i*26})">'
-                         f'<rect x="2" y="2" width="15" height="15" rx="3" fill="none" '
-                         f'stroke="{self.accent[ci]}" stroke-width="2" filter="url(#pen2)"/>'
-                         f'<text x="30" y="15" font-family="{FONT_B}" font-size="14" fill="#D4E0EE">'
-                         f'{esc(t)}</text></g>')
-        o.append('</g>')
-        return "".join(o), 30 + 7 * 26 + 26
-
-    def footer(self, y0):
+        n = max(len(left), len(right))
+        body_top = 90
+        rowh = 27
+        ph = body_top + n * rowh + 26
+        pad = 30
+        cx = MAP_X + pad
+        inner_w = (W - 120) - pad
         o = []
         o.append(f'<g transform="translate(0 {y0})">')
-        o.append(f'<text x="{MAP_X}" y="22" font-family="{FONT_B}" font-size="22" fill="#FFFFFF" '
-                 f'font-weight="800">信息来源</text>')
-        o.append(f'<path d="M {MAP_X} 32 L {MAP_X+W-120} 32" stroke="#2A3A52" stroke-width="2"/>')
-        colw = (W - 120) / 2 - 14
+        o.append(f'<rect x="{CARD_X}" y="0" width="{CARD_W}" height="{ph}" rx="14" '
+                 f'fill="{self.panel}" stroke="#2A3A52" stroke-width="2" filter="url(#pen2)"/>')
+        o.append(f'<g filter="url(#glow)"><rect x="{CARD_X+6}" y="18" width="6" '
+                 f'height="{ph-36}" rx="3" fill="{self.accent[2]}" filter="url(#pen2)"/></g>')
+        o.append(f'<text x="{cx}" y="34" font-family="{FONT_B}" font-size="25" fill="#FFFFFF" '
+                 f'font-weight="800">出发前确认清单</text>')
+        o.append(f'<path d="M {cx} 42 L {cx+206} 42" stroke="{self.accent[2]}" stroke-width="3" '
+                 f'stroke-linecap="round" filter="url(#glow)"/>')
+        for ci, col in enumerate([left, right]):
+            x = cx + ci * (inner_w / 2)
+            hd = "必办" if ci == 0 else "复核"
+            chip, cw, ch = self.chip(x, 54, hd, self.accent[ci], 15)
+            o.append(chip)
+            for i, t in enumerate(col):
+                yy = body_top + i * rowh
+                o.append(f'<g transform="translate({x} {yy})">'
+                         f'<rect x="2" y="2" width="16" height="16" rx="4" fill="none" '
+                         f'stroke="{self.accent[ci]}" stroke-width="2.2" filter="url(#pen2)"/>'
+                         f'<text x="30" y="16" font-family="{FONT_B}" font-size="15" fill="#D4E0EE">'
+                         f'{esc(t)}</text></g>')
+        o.append('</g>')
+        return "".join(o), ph
+
+    def footer(self, y0):
+        pad = 30
+        cx = MAP_X + pad
+        inner_w = (W - 120) - pad
+        colw = inner_w / 2 - 14
         half = (len(SOURCES) + 1) // 2
-        ymax = 58
-        for ci in range(2):
-            sub = SOURCES[ci * half:(ci + 1) * half]
-            x = MAP_X + 6 + ci * ((W - 120) / 2)
-            yy = 58
-            for (n, t, u, d) in sub:
-                o.append(f'<circle cx="{x+5}" cy="{yy-5}" r="4.5" fill="{self.accent[ci]}"/>')
-                o.append(f'<text x="{x+18}" y="{yy}" font-family="{FONT_B}" font-size="12.5" '
-                         f'fill="#D4E0EE"><tspan font-weight="800" fill="{self.accent[ci]}">{n}</tspan> '
-                         f'{esc(t)}</text>')
-                for li, ln in enumerate(wrap(d, colw - 30, 12)):
-                    o.append(f'<text x="{x+18}" y="{yy+16+li*15}" font-family="{FONT_B}" font-size="12" '
-                             f'fill="{self.ink2}">{esc(ln)}</text>')
-                yy += 16 + len(wrap(d, colw - 30, 12)) * 15 + 10
-                ymax = max(ymax, yy)
-        sep = ymax + 12
-        o.append(f'<path d="M {MAP_X} {sep} L {MAP_X+W-120} {sep}" stroke="#2A3A52" stroke-width="2"/>')
         note = ("平台报价与游客反馈均为参考，以现场公示、电话确认和实时导航为准。"
                 "用药剂量须由医生按孩子体重确定。生成日期 2026 年 12 月 15 日。")
-        nlines = wrap(note, W - 140, 12.5)
+        col_end = []
+        for ci in range(2):
+            sub = SOURCES[ci * half:(ci + 1) * half]
+            yy = 66
+            for (n, t, u, d) in sub:
+                yy += 18 + len(wrap(d, colw - 30, 13)) * 16 + 10
+            col_end.append(yy)
+        sep = max(col_end) + 10
+        nlines = wrap(note, inner_w - 60, 13)
+        ph = sep + 18 + 40 + len(nlines) * 20 + 26
+        o = []
+        o.append(f'<g transform="translate(0 {y0})">')
+        o.append(f'<rect x="{CARD_X}" y="0" width="{CARD_W}" height="{ph}" rx="14" '
+                 f'fill="{self.panel}" stroke="#2A3A52" stroke-width="2" filter="url(#pen2)"/>')
+        o.append(f'<g filter="url(#glow)"><rect x="{CARD_X+6}" y="18" width="6" '
+                 f'height="{ph-36}" rx="3" fill="{self.accent[3]}" filter="url(#pen2)"/></g>')
+        o.append(f'<text x="{cx}" y="34" font-family="{FONT_B}" font-size="25" fill="#FFFFFF" '
+                 f'font-weight="800">信息来源</text>')
+        o.append(f'<path d="M {cx} 42 L {cx+150} 42" stroke="{self.accent[3]}" stroke-width="3" '
+                 f'stroke-linecap="round" filter="url(#glow)"/>')
+        for ci in range(2):
+            sub = SOURCES[ci * half:(ci + 1) * half]
+            x = cx + ci * (inner_w / 2)
+            yy = 66
+            for (n, t, u, d) in sub:
+                o.append(f'<circle cx="{x+7}" cy="{yy-4}" r="5" fill="{self.accent[ci]}"/>')
+                o.append(f'<text x="{x+20}" y="{yy}" font-family="{FONT_B}" font-size="13.5" '
+                         f'fill="#FFFFFF"><tspan font-weight="800" fill="{self.accent[ci]}">{n}</tspan> '
+                         f'{esc(t)}</text>')
+                for li, ln in enumerate(wrap(d, colw - 30, 13)):
+                    o.append(f'<text x="{x+20}" y="{yy+18+li*16}" font-family="{FONT_B}" font-size="13" '
+                             f'fill="#D4E0EE">{esc(ln)}</text>')
+                yy += 18 + len(wrap(d, colw - 30, 13)) * 16 + 10
+        o.append(f'<path d="M {cx} {sep} L {MAP_X+W-120} {sep}" stroke="#2A3A52" stroke-width="1.6"/>')
+        o.append(f'<rect x="{cx}" y="{sep+12}" width="{inner_w}" height="{40+len(nlines)*20}" rx="10" '
+                 f'fill="#38E1FF" fill-opacity="0.06" stroke="{self.accent[0]}" stroke-width="1.4" '
+                 f'stroke-dasharray="7 5" filter="url(#pen2)"/>')
         for i, ln in enumerate(nlines):
-            o.append(f'<text x="{MAP_X+6}" y="{sep+26+i*17}" font-family="{FONT_B}" font-size="12.5" '
-                     f'fill="#5E7392">{esc(ln)}</text>')
+            o.append(f'<text x="{cx+16}" y="{sep+34+i*20}" font-family="{FONT_B}" font-size="13" '
+                     f'fill="#E9F0F8">{esc(ln)}</text>')
         o.append('</g>')
-        return "".join(o), sep + 26 + len(nlines) * 17 + 18
+        return "".join(o), ph
 
     def page_svg(self, body, h):
         return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" width="{W}" height="{h}">

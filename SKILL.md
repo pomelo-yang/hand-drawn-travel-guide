@@ -5,7 +5,7 @@ displayName: 手绘风长图旅行攻略
 description: 生成手绘风竖版长图旅行攻略与可打印 A4 PDF，提供复古手账版和夜行霓虹版两种风格，可按需只出一套以节省积分和时间。支持自驾、高铁、飞机及地铁、出租、公交、步行等落地短驳，并加入目的地天气、穿衣建议与坏天气备选方案。适用于用户提出做攻略图、旅行攻略图、手绘攻略、路线图、行程时间轴图，或要求把行程做成可打印长图时。输出为长图 SVG 与 PNG 加同版 PDF。
 summary: 一份行程数据生成复古手账版或夜行霓虹版手绘竖版长图攻略，支持单选单套或双套，附天气与备选方案及可打印 A4 PDF。
 agent_created: true
-version: 1.0.6
+version: 1.0.7
 author: WorkBuddy 用户
 license: MIT
 iconUrl: https://skillhub-1388575217.cos.accelerate.myqcloud.com/skill-icons/uploads/867997/e736506518b34cef91024d6c13e4c5ef.png
