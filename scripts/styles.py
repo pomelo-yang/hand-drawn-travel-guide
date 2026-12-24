@@ -7,6 +7,7 @@
 import base64, os, math, random
 
 import core as B
+import icons as ICON
 
 BASE = B.BASE
 SKETCH = B.SKETCH
@@ -155,8 +156,191 @@ def wrect(x, y, w, h, fill, stroke, sw=2, r=14, seed=1, filt=None, op=1.0):
            (x + j(2), y + rr + j(3))]
     d = "M " + " L ".join(f"{a:.1f} {b:.1f}" for a, b in pts) + " Z"
     fa = f' filter="url(#{filt})"' if filt else ''
-    return (f'<path d="{d}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}" '
-            f'stroke-linejoin="round" stroke-linecap="round"{fa} opacity="{op}"/>')
+    out = [f'<path d="{d}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}" '
+           f'stroke-linejoin="round" stroke-linecap="round"{fa} opacity="{op}"/>']
+    if w >= 240 and h >= 140:
+        out.append(sketch_inner(x, y, w, h, stroke, seed=seed, dark=False))
+    return "".join(out)
+
+
+# ---------------------------------------------------------------- 手绘质感件
+def sketch_inner(x, y, w, h, color, seed=1, dark=False, op=None):
+    """大面板内侧铅笔复描虚线，模拟二次勾边，不侵占文字区。"""
+    if w < 240 or h < 140:
+        return ""
+    rnd = random.Random(seed + 701)
+    j = lambda m: rnd.uniform(-m, m)
+    x0, y0, ww, hh = x + 6, y + 6, w - 12, h - 12
+    pts = [(x0 + 3 + j(1.4), y0 + 3 + j(1.4)),
+           (x0 + ww - 3 + j(1.4), y0 + 3 + j(1.4)),
+           (x0 + ww - 3 + j(1.4), y0 + hh - 3 + j(1.4)),
+           (x0 + 3 + j(1.4), y0 + hh - 3 + j(1.4))]
+    d = "M " + " L ".join(f"{a:.1f} {b:.1f}" for a, b in pts) + " Z"
+    op = op if op is not None else (0.28 if dark else 0.42)
+    return (f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.1" '
+            f'stroke-dasharray="7 6" stroke-linejoin="round" opacity="{op}" '
+            f'filter="url(#pen2)"/>')
+
+
+def corner_marks(x, y, w, h, color, seed=1, dark=False, op=0.82):
+    """四角手绘笔触角标，手账似订书钉、霓虹似荧光笔收角。"""
+    rnd = random.Random(seed + 909)
+    L = 20 if dark else 15
+    o = []
+    for cx, cy, sx, sy in [(x + 8, y + 8, 1, 1), (x + w - 8, y + 8, -1, 1),
+                           (x + w - 8, y + h - 8, -1, -1), (x + 8, y + h - 8, 1, -1)]:
+        jy, jx = rnd.uniform(-1.8, 1.8), rnd.uniform(-1.8, 1.8)
+        o.append(f'<path d="M {cx+sx*L:.1f} {cy+jy:.1f} L {cx+jx:.1f} {cy+jy:.1f} '
+                 f'L {cx+jx:.1f} {cy+sy*L:.1f}" fill="none" stroke="{color}" '
+                 f'stroke-width="{2.6 if dark else 1.9}" stroke-linecap="round" '
+                 f'stroke-linejoin="round" opacity="{op}" filter="url(#pen2)"/>')
+    return "".join(o)
+
+
+def photo_corners(x, y, w, h, color, seed=1):
+    """拍立得四角三角胶片角贴。"""
+    s = 22
+    o = []
+    for px, py, sx, sy in [(x, y, 1, 1), (x + w, y, -1, 1),
+                           (x + w, y + h, -1, -1), (x, y + h, 1, -1)]:
+        o.append(f'<path d="M {px:.1f} {py:.1f} L {px+sx*s:.1f} {py:.1f} '
+                 f'L {px:.1f} {py+sy*s:.1f} Z" fill="{color}" opacity="0.60" '
+                 f'filter="url(#pen2)"/>')
+    return "".join(o)
+
+
+def doodle_star(cx, cy, r, color, dark=False, op=0.72):
+    """手绘小星星或十字光斑。"""
+    if dark:
+        return (f'<g opacity="{op}" filter="url(#glows)">'
+                f'<path d="M {cx-r:.1f} {cy:.1f} L {cx+r:.1f} {cy:.1f} '
+                f'M {cx:.1f} {cy-r:.1f} L {cx:.1f} {cy+r:.1f}" '
+                f'stroke="{color}" stroke-width="1.8" stroke-linecap="round"/>'
+                f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="2" fill="{color}"/></g>')
+    pts = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        rr = r if i % 2 == 0 else r * 0.44
+        pts.append(f"{cx+math.cos(a)*rr:.1f} {cy+math.sin(a)*rr:.1f}")
+    return (f'<path d="M {" L ".join(pts)} Z" fill="none" stroke="{color}" '
+            f'stroke-width="1.7" stroke-linejoin="round" opacity="{op}" '
+            f'filter="url(#pen2)"/>')
+
+
+def brush_streak(x, y, w, color, seed=1, op=0.30):
+    """荧光笔刷扫痕，多道不等长细笔触叠涂。"""
+    rnd = random.Random(seed + 313)
+    o = []
+    for k in range(3):
+        yy = y + k * 4.2 + rnd.uniform(-1.2, 1.2)
+        x1 = x + rnd.uniform(0, 14)
+        x2 = x + w - rnd.uniform(0, 26)
+        o.append(f'<path d="M {x1:.1f} {yy:.1f} Q {(x1+x2)/2:.1f} '
+                 f'{yy+rnd.uniform(-3,3):.1f} {x2:.1f} {yy+rnd.uniform(-2,2):.1f}" '
+                 f'fill="none" stroke="{color}" stroke-width="{2.2-k*0.3:.1f}" '
+                 f'stroke-linecap="round" opacity="{op*(1-k*0.2):.2f}" '
+                 f'filter="url(#pen2)"/>')
+    return "".join(o)
+
+
+def stamp_perforation(x, y, w, h, color, step=14, op=0.55):
+    """票根齿孔虚线框。"""
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2" fill="none" '
+            f'stroke="{color}" stroke-width="1.6" stroke-dasharray="2 {step-2}" '
+            f'opacity="{op}" filter="url(#pen2)"/>')
+
+
+def doodle_tree(cx, cy, color, dark=False, op=0.45):
+    """地图角落的手绘小树涂鸦，纯背景层。"""
+    fill = "none" if dark else color
+    return (f'<g opacity="{op}" filter="url(#pen2)">'
+            f'<path d="M {cx:.1f} {cy+16:.1f} L {cx:.1f} {cy+26:.1f}" '
+            f'stroke="{color}" stroke-width="2" stroke-linecap="round"/>'
+            f'<path d="M {cx-13:.1f} {cy+14:.1f} Q {cx-8:.1f} {cy-4:.1f} {cx:.1f} {cy-18:.1f} '
+            f'Q {cx+8:.1f} {cy-4:.1f} {cx+13:.1f} {cy+14:.1f} Z" '
+            f'fill="{fill}" fill-opacity="{0.14 if not dark else 0}" '
+            f'stroke="{color}" stroke-width="1.7" stroke-linejoin="round"/></g>')
+
+
+LABEL_ICON = {
+    "路线": "route", "交通": "route", "开放": "clock", "时间": "clock",
+    "停车": "parking", "费用": "price", "门票": "ticket", "预约": "calendar",
+    "人群": "people", "过敏": "shield", "天气": "sun", "用餐": "meal",
+    "餐饮": "meal", "携带": "bag", "拍摄": "camera", "亮点": "star",
+    "建议": "info", "位置": "pin",
+}
+
+
+def icon_for_label(lb):
+    for k, v in LABEL_ICON.items():
+        if k in str(lb):
+            return v
+    return "pin"
+
+
+def icon_strip(items, x, y, maxw, color, dark=False):
+    """手绘图标加短值带，代替描述性文字。返回 (svg, height)。"""
+    if not items:
+        return "", 0
+    filt = "pen2"
+    ink = "#E9F0F8" if dark else "#4A4234"
+    o = []
+    cx, cy = x, y
+    for raw in items:
+        if isinstance(raw, dict):
+            ic, val = raw.get("icon", "info"), str(raw.get("value", ""))
+        else:
+            parts = str(raw).split(":", 1)
+            ic, val = (parts[0], parts[1]) if len(parts) > 1 else ("info", parts[0])
+        if not val:
+            continue
+        vw = sum(wid(c, 13) for c in val)
+        need = vw + 34
+        if cx + need > x + maxw and cx > x:
+            cx, cy = x, cy + 26
+        o.append(ICON.icon(ic, cx + 10, cy + 10, 19, color, filt=filt, op=0.92))
+        o.append(f'<text x="{cx+22:.0f}" y="{cy+15}" font-family="{FONT_B}" '
+                 f'font-size="13" fill="{ink}" font-weight="700">{esc(val)}</text>')
+        cx += need + 10
+    return "".join(o), (cy - y) + 26
+
+
+# 提醒框统一几何：左右同宽同边距，标题与正文左对齐，上下留白对称
+BOX_PAD_X = 14
+BOX_TOP = 10
+BOX_HEAD_H = 28
+BOX_LINE_H = 18
+BOX_BOT = 10
+BOX_HEAD_Y = BOX_TOP + 16
+BOX_LINE_Y = BOX_TOP + BOX_HEAD_H + 13
+
+
+def box_height(n_lines):
+    return BOX_TOP + BOX_HEAD_H + n_lines * BOX_LINE_H + BOX_BOT
+
+
+def reminder_box(y, head, lines, dark=False, kind="allergy"):
+    """严格水平、左右上下对称的提醒框，两风格共用同一套几何。"""
+    if not lines:
+        return "", 0
+    bh = box_height(len(lines))
+    if kind == "etiquette":
+        fill, stroke, head_c, body_c = (
+            ("#151B26", "#8D9AAE", "#D7E0EA", "#C3CDD9") if dark
+            else ("#F2EFE8", "#8C8578", "#4A453D", "#5C564C"))
+    else:
+        fill, stroke, head_c, body_c = (
+            ("#2A1620", "#FF6B8A", "#FF6B8A", "#E0B9C4") if dark
+            else ("#F7EED2", "#C9B27A", "#8A6414", "#6E5C32"))
+    dash = ' stroke-dasharray="7 5"' if (dark and kind == "allergy") else ''
+    o = [f'<rect x="{TXT_X}" y="{y}" width="{TXT_W}" height="{bh}" rx="8" '
+         f'fill="{fill}" stroke="{stroke}" stroke-width="1.5"{dash}/>']
+    o.append(f'<text x="{TXT_X+BOX_PAD_X}" y="{y+BOX_HEAD_Y}" font-family="{FONT_K}" '
+             f'font-size="14.5" fill="{head_c}" font-weight="700">{esc(head)}</text>')
+    for i, ln in enumerate(lines):
+        o.append(f'<text x="{TXT_X+BOX_PAD_X}" y="{y+BOX_LINE_Y+i*BOX_LINE_H}" '
+                 f'font-family="{FONT_B}" font-size="13" fill="{body_c}">{esc(ln)}</text>')
+    return "".join(o), bh
 
 
 # ================================================================= 风格 A 手账
@@ -244,6 +428,17 @@ class Journal:
         return "".join(o), w, h
 
     # ---------------------------------------------------------- 背景
+    def _binding(self, off, ph, total):
+        """装订孔与页边手绘缝线，位于内容区左侧空白。"""
+        o = [f'<path d="M 30 {off} L 30 {off+ph}" stroke="#B9A57C" stroke-width="1.3" '
+             f'stroke-dasharray="4 9" opacity="0.55" filter="url(#pen2)"/>']
+        for cy in range(120, total, 240):
+            if off - 30 <= cy <= off + ph + 30:
+                o.append(f'<circle cx="18" cy="{cy}" r="6" fill="#C7B38A" opacity="0.55"/>')
+                o.append(f'<circle cx="18" cy="{cy}" r="4" fill="{self.paper}" '
+                         f'stroke="#A9946C" stroke-width="1" opacity="0.75"/>')
+        return "".join(o)
+
     def paper_bg(self, h):
         o = [f'<rect width="{W}" height="{h}" fill="{self.paper}"/>']
         o.append(f'<rect width="{W}" height="{h}" fill="url(#grid)" opacity="0.55"/>')
@@ -253,6 +448,7 @@ class Journal:
                                 (980, 4260, 66, 0.06), (180, 5300, 58, 0.07)]:
             o.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="#8A6A3E" opacity="{op}"/>')
             o.append(f'<circle cx="{cx}" cy="{cy}" r="{r*0.72}" fill="#8A6A3E" opacity="{op*0.8}"/>')
+        o.append(self._binding(0, h, h))
         return "".join(o)
 
 
@@ -265,6 +461,7 @@ class Journal:
             if off - 200 <= cy <= off + ph + 200:
                 o.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="#8A6A3E" opacity="{op}"/>')
                 o.append(f'<circle cx="{cx}" cy="{cy}" r="{r*0.72}" fill="#8A6A3E" opacity="{op*0.8}"/>')
+        o.append(self._binding(off, ph, total))
         return "".join(o)
 
     # ---------------------------------------------------------- 封面
@@ -295,6 +492,9 @@ class Journal:
         # 橡皮章
         o.append(self.stamp(W - M - 92, 54, 48, [("元旦", 21), ("2027", 18), ("1.1-1.3", 14)],
                              "#B4452F", rot=-11))
+        o.append(corner_marks(MAP_X, 0, W - 120, 208, "#B9A57C", seed=13, op=0.55))
+        o.append(doodle_star(W - M - 402, 96, 12, "#C08A1C", op=0.58))
+        o.append(doodle_star(MAP_X + 44, 190, 8, "#B4452F", op=0.45))
         o.append('</g>')
         return "".join(o), 208 + 20
 
@@ -304,6 +504,9 @@ class Journal:
         o.append(f'<g filter="url(#sh)">'
                  f'{wrect(TL_X, TL_Y, TL_W, TL_H, self.panel, "#B9A57C", 2.2, 16, seed=55)}</g>')
         o.append(self.tape(TL_X + 24, TL_Y - 14, 96, 28, "#E0B24C", -5, 0.55, 21))
+        o.append(corner_marks(TL_X, TL_Y, TL_W, TL_H, "#B9A57C", seed=55, op=0.5))
+        o.append(squiggle(TL_X + 24, TL_Y + 62, TL_X + 206, TL_Y + 62, "#B4452F", 2.2,
+                          seed=58, op=0.62))
         o.append(f'<text x="{TL_X+26}" y="{TL_Y+52}" font-family="{FONT_K}" font-size="24" '
                  f'fill="{self.ink}" font-weight="700">三日手账时间轴</text>')
         o.append(f'<text x="{TL_X+232}" y="{TL_Y+52}" font-family="{FONT_B}" font-size="14" '
@@ -317,6 +520,8 @@ class Journal:
                      f'{wrect(TL_X+22, -12, 84, 46, col, col, 1.6, 8, seed=41+i)}'
                      f'<text x="{TL_X+64:.0f}" y="18" font-family="{FONT_M}" font-size="18" '
                      f'fill="#FFFDF6" text-anchor="middle" font-weight="700">D{dn}</text></g>')
+            o.append(f'<circle cx="{TL_X+64}" cy="-13" r="5.5" fill="#8A6A48" '
+                     f'stroke="#FFFDF6" stroke-width="1.2" filter="url(#pen2)"/>')
             _dp = dname.split(" · ", 1)
             _d1 = _dp[0]
             _d2 = _dp[1] if len(_dp) > 1 else ""
@@ -386,6 +591,9 @@ class Journal:
         ox, oy = MAP_X, MAP_Y
         o.append(f'<g filter="url(#sh)">'
                  f'{wrect(MAP_X, MAP_Y, MAP_W, MAP_H, "#F7EFDA", "#B9A57C", 2.4, 16, seed=77)}</g>')
+        o.append(corner_marks(MAP_X, MAP_Y, MAP_W, MAP_H, "#B9A57C", seed=77, op=0.5))
+        o.append(doodle_tree(ox + 52, oy + 150, "#8FAE74", op=0.55))
+        o.append(doodle_tree(ox + 878, oy + 470, "#8FAE74", op=0.45))
         # 长江：多条蜡笔线叠涂
         for k, (sw, op) in enumerate([(13, 0.16), (8, 0.20), (3.6, 0.34)]):
             o.append(squiggle(ox + 118, oy + 20, ox + 470, oy + 470, "#7FA8C4", sw,
@@ -472,6 +680,7 @@ class Journal:
         lx, ly = MAP_X + 22, MAP_Y + MAP_H - 92
         o.append(f'<g filter="url(#shs)">'
                  f'{wrect(lx - 12, ly - 28, 340, 84, "#FFFDF6", "#B9A57C", 1.6, 8, seed=91)}</g>')
+        o.append(stamp_perforation(lx - 18, ly - 34, 352, 96, "#C9B27A", step=13, op=0.6))
         for i, t in enumerate(["Day 1 抵达夜游", "Day 2 淘石放电", "Day 3 室内湖景"]):
             o.append(squiggle(lx, ly + i * 22, lx + 30, ly + i * 22, DAYS[i], 3.4, seed=70 + i))
             o.append(f'<text x="{lx+40}" y="{ly+i*22+6}" font-family="{FONT_B}" font-size="14" '
@@ -480,6 +689,8 @@ class Journal:
                  f'示意图，非等比地理图，仅示点位与先后</text>')
         # 四向罗盘：东南西北。右上空处，避开节点与图例
         nx, ny = MAP_X + MAP_W - 96, MAP_Y + MAP_H - 96
+        o.append(f'<circle cx="{nx}" cy="{ny}" r="53" fill="none" stroke="#B9A57C" '
+                 f'stroke-width="1.4" stroke-dasharray="3 5" opacity="0.72" filter="url(#pen2)"/>')
         o.append(f'<circle cx="{nx}" cy="{ny}" r="46" fill="#FFFDF6" fill-opacity="0.9" '
                  f'stroke="#B9A57C" stroke-width="1.8" filter="url(#pen2)"/>')
         o.append(f'<circle cx="{nx}" cy="{ny}" r="5" fill="#7B6E56"/>')
@@ -499,29 +710,32 @@ class Journal:
     # ---------------------------------------------------------- 卡片
     def card_layout(self, st):
         rows = []
-        h = 56
         for lb, txt in st["info"]:
-            lines = wrap(txt, TXT_W - 94, 14.5)
+            lines = wrap(txt, TXT_W - 118, 14.5)
             rh = max(28, len(lines) * 20 + 8)
             rows.append((lb, lines, rh))
-            h += rh
-        al = wrap(st["allergy"], TXT_W - 66, 13)
-        h += len(al) * 18 + 62
-        photo_h = 252 + 30 + 12
-        return rows, al, max(h, photo_h) + 26
+        al = wrap(st["allergy"], TXT_W - 2 * BOX_PAD_X, 13)
+        etq = wrap(str(st.get("etiquette") or ""), TXT_W - 2 * BOX_PAD_X, 13) if st.get("etiquette") else []
+        _, strip_h = icon_strip(st.get("icons"), TXT_X, 0, TXT_W, st["color"], dark=False)
+        y = 44 + 46 + (strip_h + 4 if strip_h else 0) + sum(rh for _, _, rh in rows)
+        y += box_height(len(al)) + 10 + (box_height(len(etq)) + 10 if etq else 0)
+        h = max(y + 20, 322)
+        return rows, al, etq, h
 
     def card(self, st, idx):
         col = st["color"]
-        rows, al, h = self.card_layout(st)
+        rows, al, etq, h = self.card_layout(st)
         o = [f'<g transform="translate(0 0)">']
-        o.append(f'<g transform="rotate({-0.5 if idx%2 else 0.5} {CARD_X+CARD_W/2:.0f} {h/2:.0f})">')
+        o.append('<g>')
         o.append(f'<g filter="url(#sh)">'
                  f'{wrect(CARD_X, 0, CARD_W, h, self.panel, "#B9A57C", 2, 14, seed=idx*7+3)}</g>')
+        o.append(corner_marks(CARD_X, 0, CARD_W, h, "#B9A57C", seed=idx*7+3, op=0.42))
         # 拍立得照片
         px, py, pw, ph = CARD_X + 22, 20, IMG_W, 252
         o.append(f'<g filter="url(#shs)">'
                  f'<rect x="{px}" y="{py}" width="{pw}" height="{ph+30}" rx="4" fill="#FFFDF6" '
                  f'stroke="#CBBFA0" stroke-width="1.6" filter="url(#pen2)"/></g>')
+        o.append(photo_corners(px, py, pw, ph + 30, col, seed=idx))
         cid = f"ja{idx}"
         o.append(f'<clipPath id="{cid}"><rect x="{px+10}" y="{py+10}" width="{pw-20}" '
                  f'height="{ph-10}" rx="3"/></clipPath>')
@@ -534,12 +748,13 @@ class Journal:
                      f'{placeholder_svg("a", st.get("ph"), px+10, py+10, pw-20, ph-10, col)}</g>')
         o.append(f'<text x="{px+pw/2:.0f}" y="{py+ph+18}" font-family="{FONT_K}" font-size="14" '
                  f'fill="{self.ink2}" text-anchor="middle">{esc(st["title"])}</text>')
-        # 时间章
-        o.append(self.stamp(px + 66, py + 34, 40, [(st["time"], 15)], col, rot=-10 + (idx % 3) * 3))
+        # 时间章（固定角度与位置，保持各卡片对齐）
+        o.append(self.stamp(px + 58, py + 52, 34, [(st["time"], 14)], col, rot=-9))
         # 标题
         ty = 44
         tw = sum(wid(c, 27) for c in st["title"])
         o.append(self.highlighter(TXT_X - 4, ty + 2, min(360, tw + 12), "#F3D46A", 13, seed=idx))
+        o.append(self.highlighter(TXT_X + 4, ty + 7, min(330, tw), "#F8E7AD", 6, seed=idx + 50))
         o.append(f'<text x="{TXT_X}" y="{ty}" font-family="{FONT_K}" font-size="27" '
                  f'fill="{self.ink}" font-weight="700">{esc(st["title"])}</text>')
         if st.get("tag"):
@@ -547,27 +762,28 @@ class Journal:
             o.append(chip)
         o.append(f'<text x="{TXT_X}" y="{ty+26}" font-family="{FONT_B}" font-size="13.5" '
                  f'fill="{self.ink2}">{esc(st["sub"])}</text>')
+        # 手绘图标带，短值代替描述文字
+        y = ty + 46
+        strip, strip_h = icon_strip(st.get("icons"), TXT_X, y, TXT_W, col, dark=False)
+        o.append(strip)
+        y += strip_h + 4
         # 信息行
-        y = ty + 54
         for lb, lines, rh in rows:
-            chip, cw, ch = self.chip(TXT_X, y - 4, lb, col, 14)
+            o.append(ICON.icon(icon_for_label(lb), TXT_X + 12, y + 10, 20, col, filt="pen2"))
+            chip, cw, ch = self.chip(TXT_X + 28, y - 4, lb, col, 14)
             o.append(chip)
             for i, ln in enumerate(lines):
-                o.append(f'<text x="{TXT_X+cw+10}" y="{y+13+i*20}" font-family="{FONT_B}" '
+                o.append(f'<text x="{TXT_X+cw+40}" y="{y+13+i*20}" font-family="{FONT_B}" '
                          f'font-size="14.5" fill="#4A4234">{esc(ln)}</text>')
             y += rh
-        # 过敏：胶带条
-        abox = len(al) * 18 + 58
-        o.append(f'<g transform="rotate(-0.6 {TXT_X+TXT_W/2:.0f} {y+abox/2:.0f})">'
-                 f'{wrect(TXT_X, y, TXT_W, abox, "#F7EED2", "#C9B27A", 1.4, 8, seed=idx+61)}</g>')
-        o.append(f'<circle cx="{TXT_X+20}" cy="{y+20}" r="10" fill="#C08A1C" filter="url(#pen2)"/>')
-        o.append(f'<text x="{TXT_X+20}" y="{y+25}" font-family="{FONT_B}" font-size="13" '
-                 f'fill="#FFFDF6" text-anchor="middle" font-weight="700">!</text>')
-        o.append(f'<text x="{TXT_X+38}" y="{y+25}" font-family="{FONT_K}" font-size="14.5" '
-                 f'fill="#8A6414" font-weight="700">过敏提醒</text>')
-        for i, ln in enumerate(al):
-            o.append(f'<text x="{TXT_X+14}" y="{y+45+i*18}" font-family="{FONT_B}" font-size="13" '
-                     f'fill="#6E5C32">{esc(ln)}</text>')
+        # 过敏提醒框
+        ab, ah = reminder_box(y, "! 过敏提醒", al, dark=False, kind="allergy")
+        o.append(ab)
+        y += ah + 10
+        # 场所礼仪框
+        if etq:
+            eb, _ = reminder_box(y, "场所礼仪 · 衣着与红线", etq, dark=False, kind="etiquette")
+            o.append(eb)
         o.append('</g></g>')
         return "".join(o), h
 
@@ -598,6 +814,8 @@ class Journal:
         o = []
         o.append(f'<g transform="translate(0 {y0})">')
         o.append(f'<g filter="url(#sh)">{wrect(CARD_X, 0, CARD_W, ph, self.panel, "#B9A57C", 2, 14, seed=181)}</g>')
+        o.append(corner_marks(CARD_X, 0, CARD_W, ph, "#B9A57C", seed=181, op=0.45))
+        o.append(doodle_star(MAP_X + 250, 26, 11, "#C08A1C", op=0.55))
         o.append(self.highlighter(MAP_X - 2, 14, 214, "#F3D46A", 14, seed=181))
         o.append(f'<text x="{MAP_X}" y="36" font-family="{FONT_K}" font-size="26" fill="{self.ink}" '
                  f'font-weight="700">出发前确认清单</text>')
@@ -636,6 +854,8 @@ class Journal:
         o = []
         o.append(f'<g transform="translate(0 {y0})">')
         o.append(f'<g filter="url(#sh)">{wrect(CARD_X, 0, CARD_W, ph, self.panel, "#B9A57C", 2, 14, seed=191)}</g>')
+        o.append(corner_marks(CARD_X, 0, CARD_W, ph, "#B9A57C", seed=191, op=0.45))
+        o.append(doodle_star(MAP_X + 196, 26, 10, "#B4452F", op=0.5))
         o.append(self.highlighter(MAP_X - 2, 14, 158, "#F3D46A", 14, seed=191))
         o.append(f'<text x="{MAP_X}" y="36" font-family="{FONT_K}" font-size="26" fill="{self.ink}" '
                  f'font-weight="700">信息来源</text>')
@@ -716,6 +936,25 @@ class Marker:
   </linearGradient>
 </defs>"""
 
+    def _stars(self, off, ph, total):
+        o = []
+        rnd = random.Random(2027)
+        for cy in range(90, total, 210):
+            cx = 70 + rnd.randint(0, W - 140)
+            r = 4 + rnd.randint(0, 5)
+            if off - 30 <= cy <= off + ph + 30:
+                o.append(doodle_star(cx, cy, r, "#38E1FF", dark=True, op=0.22))
+        return "".join(o)
+
+    def _bg_streaks(self, off, ph, total):
+        o = []
+        for cy in range(320, total, 1400):
+            if off - 120 <= cy <= off + ph + 120:
+                o.append(f'<path d="M 80 {cy} Q 620 {cy-70:.0f} 1160 {cy+20:.0f}" '
+                         f'fill="none" stroke="#B08CFF" stroke-width="18" stroke-linecap="round" '
+                         f'opacity="0.045" filter="url(#glow)"/>')
+        return "".join(o)
+
     def paper_bg(self, h):
         o = [f'<rect width="{W}" height="{h}" fill="{self.paper}"/>']
         o.append(f'<rect width="{W}" height="{h}" fill="url(#grid)" opacity="0.85"/>')
@@ -724,6 +963,8 @@ class Marker:
                  f'opacity="0.55" filter="url(#glow)"/>')
         o.append(f'<ellipse cx="{W*0.88:.0f}" cy="{h-260:.0f}" rx="460" ry="260" '
                  f'fill="url(#coverglow)" opacity="0.38" filter="url(#glow)"/>')
+        o.append(self._bg_streaks(0, h, h))
+        o.append(self._stars(0, h, h))
         return "".join(o)
 
 
@@ -735,6 +976,8 @@ class Marker:
              f'opacity="0.55" filter="url(#glow)"/>',
              f'<ellipse cx="{W*0.88:.0f}" cy="{total-260:.0f}" rx="460" ry="260" '
              f'fill="url(#coverglow)" opacity="0.38" filter="url(#glow)"/>']
+        o.append(self._bg_streaks(off, ph, total))
+        o.append(self._stars(off, ph, total))
         return "".join(o)
 
     def chip(self, x, y, text, color, fs=14):
@@ -759,6 +1002,10 @@ class Marker:
                  f'stroke-linecap="round" filter="url(#glow)"/>')
         o.append(f'<path d="M {MAP_X+262} 14 L {MAP_X+400} 14" stroke="#FF6B8A" stroke-width="6" '
                  f'stroke-linecap="round" filter="url(#glow)"/>')
+        o.append(brush_streak(MAP_X + 28, 22, 380, "#38E1FF", seed=11, op=0.24))
+        o.append(doodle_star(MAP_X + 440, 20, 9, "#FFD84D", dark=True, op=0.72))
+        o.append(corner_marks(MAP_X, 0, W - 120, 212, "#38E1FF", seed=12,
+                              dark=True, op=0.48))
         o.append(f'<text x="{MAP_X+34}" y="76" font-family="{FONT_B}" font-size="50" fill="#FFFFFF" '
                  f'font-weight="800" letter-spacing="1">南京元旦 3 天 2 晚</text>')
         o.append(f'<text x="{MAP_X+36}" y="118" font-family="{FONT_B}" font-size="26" '
@@ -778,6 +1025,7 @@ class Marker:
                  f'text-anchor="middle" font-weight="700">元旦假期</text>')
         o.append(f'<text x="{bx+108}" y="160" font-family="{FONT_M}" font-size="17" fill="#6EF2A0" '
                  f'text-anchor="middle" font-weight="700">1.1 - 1.3</text>')
+        o.append(corner_marks(bx, 34, 216, 146, "#FFD84D", seed=77, dark=True, op=0.75))
         o.append('</g>')
         return "".join(o), 212 + 20
 
@@ -785,6 +1033,10 @@ class Marker:
         o = []
         o.append(f'<rect x="{TL_X}" y="{TL_Y}" width="{TL_W}" height="{TL_H}" rx="14" fill="{self.panel}" '
                  f'stroke="#2A3A52" stroke-width="2" filter="url(#pen2)"/>')
+        o.append(sketch_inner(TL_X, TL_Y, TL_W, TL_H, "#38E1FF", seed=55, dark=True))
+        o.append(corner_marks(TL_X, TL_Y, TL_W, TL_H, "#38E1FF", seed=55,
+                              dark=True, op=0.55))
+        o.append(brush_streak(TL_X + 24, TL_Y + 58, 148, "#38E1FF", seed=21, op=0.35))
         o.append(f'<text x="{TL_X+26}" y="{TL_Y+50}" font-family="{FONT_B}" font-size="24" '
                  f'fill="#FFFFFF" font-weight="800">三日时间轴</text>')
         o.append(f'<text x="{TL_X+166}" y="{TL_Y+50}" font-family="{FONT_B}" font-size="14" '
@@ -795,6 +1047,8 @@ class Marker:
             o.append(f'<g transform="translate(0 {ry})">')
             o.append(f'<text x="{TL_X+24}" y="18" font-family="{FONT_M}" font-size="18" fill="{col}" '
                      f'font-weight="700" filter="url(#glows)">DAY {dn}</text>')
+            o.append(f'<circle cx="{TL_X+102}" cy="12" r="4" fill="{col}" '
+                     f'filter="url(#glow)"/>')
             _dp = dname.split(" · ", 1)
             _d1 = _dp[0]
             _d2 = _dp[1] if len(_dp) > 1 else ""
@@ -864,6 +1118,11 @@ class Marker:
                  f'fill="#0E1420" stroke="#2A3A52" stroke-width="2" filter="url(#pen2)"/>')
         o.append(f'<rect x="{MAP_X}" y="{MAP_Y}" width="{MAP_W}" height="{MAP_H}" rx="14" '
                  f'fill="url(#dots)" opacity="0.5"/>')
+        o.append(corner_marks(MAP_X, MAP_Y, MAP_W, MAP_H, "#38E1FF", seed=77,
+                              dark=True, op=0.45))
+        o.append(doodle_tree(ox + 52, oy + 150, "#6EF2A0", dark=True, op=0.34))
+        o.append(doodle_tree(ox + 878, oy + 470, "#6EF2A0", dark=True, op=0.28))
+        o.append(doodle_star(ox + 940, oy + 240, 6, "#38E1FF", dark=True, op=0.45))
         # 长江：发光折线
         river = [(ox + 118, oy + 20), (ox + 250, oy + 220), (ox + 400, oy + 470), (ox + 596, oy + 700)]
         pts = " L ".join(f"{a} {b}" for a, b in river)
@@ -944,6 +1203,8 @@ class Marker:
         lx, ly = MAP_X + 22, MAP_Y + MAP_H - 92
         o.append(f'<rect x="{lx-12}" y="{ly-28}" width="344" height="84" rx="10" fill="#0E1420" '
                  f'stroke="#2A3A52" stroke-width="1.6" filter="url(#pen2)"/>')
+        o.append(corner_marks(lx - 12, ly - 28, 344, 84, "#38E1FF", seed=91,
+                              dark=True, op=0.5))
         for i, t in enumerate(["Day 1 抵达夜游", "Day 2 淘石放电", "Day 3 室内湖景"]):
             o.append(f'<path d="M {lx} {ly+i*22} L {lx+30} {ly+i*22}" stroke="{DAYS[i]}" '
                      f'stroke-width="3.4" stroke-linecap="round"/>')
@@ -953,6 +1214,9 @@ class Marker:
                  f'示意图，非等比地理图，仅示点位与先后</text>')
         # 四向罗盘：东南西北。右上空处，避开节点与图例
         nx, ny = MAP_X + MAP_W - 96, MAP_Y + MAP_H - 96
+        o.append(f'<circle cx="{nx}" cy="{ny}" r="53" fill="none" stroke="#38E1FF" '
+                 f'stroke-width="1.4" stroke-dasharray="3 5" opacity="0.55" '
+                 f'filter="url(#glows)"/>')
         o.append(f'<circle cx="{nx}" cy="{ny}" r="46" fill="#0B0F16" fill-opacity="0.85" '
                  f'stroke="#2A3A52" stroke-width="1.8" filter="url(#pen2)"/>')
         o.append(f'<circle cx="{nx}" cy="{ny}" r="5" fill="#AEC4DE"/>')
@@ -971,23 +1235,27 @@ class Marker:
 
     def card_layout(self, st):
         rows = []
-        h = 58
         for lb, txt in st["info"]:
-            lines = wrap(txt, TXT_W - 94, 14.5)
+            lines = wrap(txt, TXT_W - 118, 14.5)
             rh = max(28, len(lines) * 20 + 8)
             rows.append((lb, lines, rh))
-            h += rh
-        al = wrap(st["allergy"], TXT_W - 66, 13)
-        h += len(al) * 18 + 58
-        photo_h = 252 + 12
-        return rows, al, max(h, photo_h) + 26
+        al = wrap(st["allergy"], TXT_W - 2 * BOX_PAD_X, 13)
+        etq = wrap(str(st.get("etiquette") or ""), TXT_W - 2 * BOX_PAD_X, 13) if st.get("etiquette") else []
+        _, strip_h = icon_strip(st.get("icons"), TXT_X, 0, TXT_W, st["color"], dark=True)
+        y = 46 + 46 + (strip_h + 4 if strip_h else 0) + sum(rh for _, _, rh in rows)
+        y += box_height(len(al)) + 10 + (box_height(len(etq)) + 10 if etq else 0)
+        h = max(y + 20, 292)
+        return rows, al, etq, h
 
     def card(self, st, idx):
         col = st["color"]
-        rows, al, h = self.card_layout(st)
+        rows, al, etq, h = self.card_layout(st)
         o = [f'<g transform="translate(0 0)">']
         o.append(f'<rect x="{CARD_X}" y="0" width="{CARD_W}" height="{h}" rx="14" fill="{self.panel}" '
                  f'stroke="#2A3A52" stroke-width="2" filter="url(#pen2)"/>')
+        o.append(sketch_inner(CARD_X, 0, CARD_W, h, col, seed=idx * 7 + 3, dark=True))
+        o.append(corner_marks(CARD_X, 0, CARD_W, h, col, seed=idx * 7 + 3,
+                              dark=True, op=0.42))
         # 左侧霓虹边
         o.append(f'<g filter="url(#glow)"><rect x="{CARD_X+6}" y="18" width="6" height="{h-36}" '
                  f'rx="3" fill="{col}" filter="url(#pen2)"/></g>')
@@ -1004,6 +1272,7 @@ class Marker:
                      f'{placeholder_svg("b", st.get("ph"), px, py, pw, ph, col)}</g>')
         o.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="8" fill="none" '
                  f'stroke="{col}" stroke-width="2" filter="url(#pen2)"/>')
+        o.append(corner_marks(px, py, pw, ph, col, seed=idx + 20, dark=True, op=0.85))
         # 时间码
         o.append(f'<rect x="{px+10}" y="{py+10}" width="96" height="34" rx="6" fill="#0B0F16" '
                  f'stroke="{col}" stroke-width="1.4" filter="url(#pen2)"/>')
@@ -1019,30 +1288,35 @@ class Marker:
                  f'font-weight="800">{esc(st["title"])}</text>')
         o.append(f'<path d="M {TXT_X} {ty+8} L {TXT_X+tw+16} {ty+8}" stroke="{col}" stroke-width="3" '
                  f'stroke-linecap="round" filter="url(#glow)"/>')
+        o.append(brush_streak(TXT_X, ty + 10, min(340, tw + 16), col,
+                              seed=idx + 9, op=0.22))
         if st.get("tag"):
             chip, cw, ch = self.chip(TXT_X + tw + 34, ty - 26, st["tag"], col, 14)
             o.append(chip)
         o.append(f'<text x="{TXT_X}" y="{ty+28}" font-family="{FONT_B}" font-size="13.5" '
                  f'fill="{self.ink2}">{esc(st["sub"])}</text>')
+        # 手绘图标带，短值代替描述文字
+        y = ty + 46
+        strip, strip_h = icon_strip(st.get("icons"), TXT_X, y, TXT_W, col, dark=True)
+        o.append(strip)
+        y += strip_h + 4
         # 信息
-        y = ty + 56
         for lb, lines, rh in rows:
-            chip, cw, ch = self.chip(TXT_X, y - 4, lb, col, 14)
+            o.append(ICON.icon(icon_for_label(lb), TXT_X + 12, y + 10, 20, col, filt="pen2"))
+            chip, cw, ch = self.chip(TXT_X + 28, y - 4, lb, col, 14)
             o.append(chip)
             for i, ln in enumerate(lines):
-                o.append(f'<text x="{TXT_X+cw+10}" y="{y+13+i*20}" font-family="{FONT_B}" '
+                o.append(f'<text x="{TXT_X+cw+40}" y="{y+13+i*20}" font-family="{FONT_B}" '
                          f'font-size="14.5" fill="#D4E0EE">{esc(ln)}</text>')
             y += rh
-        # 过敏
-        abox = len(al) * 18 + 58
-        o.append(f'<rect x="{TXT_X}" y="{y}" width="{TXT_W}" height="{abox}" rx="10" fill="#FF6B8A" '
-                 f'fill-opacity="0.07" stroke="#FF6B8A" stroke-width="1.5" stroke-dasharray="7 5" '
-                 f'filter="url(#pen2)"/>')
-        o.append(f'<text x="{TXT_X+14}" y="{y+22}" font-family="{FONT_B}" font-size="14" '
-                 f'fill="#FF6B8A" font-weight="700">过敏提醒</text>')
-        for i, ln in enumerate(al):
-            o.append(f'<text x="{TXT_X+14}" y="{y+42+i*18}" font-family="{FONT_B}" font-size="13" '
-                     f'fill="#E0B9C4">{esc(ln)}</text>')
+        # 过敏提醒框
+        ab, ah = reminder_box(y, "! 过敏提醒", al, dark=True, kind="allergy")
+        o.append(ab)
+        y += ah + 10
+        # 场所礼仪框
+        if etq:
+            eb, _ = reminder_box(y, "场所礼仪 · 衣着与红线", etq, dark=True, kind="etiquette")
+            o.append(eb)
         o.append('</g>')
         return "".join(o), h
 
@@ -1076,12 +1350,17 @@ class Marker:
         o.append(f'<g transform="translate(0 {y0})">')
         o.append(f'<rect x="{CARD_X}" y="0" width="{CARD_W}" height="{ph}" rx="14" '
                  f'fill="{self.panel}" stroke="#2A3A52" stroke-width="2" filter="url(#pen2)"/>')
+        o.append(sketch_inner(CARD_X, 0, CARD_W, ph, self.accent[2], seed=181, dark=True))
+        o.append(corner_marks(CARD_X, 0, CARD_W, ph, self.accent[2], seed=181,
+                              dark=True, op=0.48))
         o.append(f'<g filter="url(#glow)"><rect x="{CARD_X+6}" y="18" width="6" '
                  f'height="{ph-36}" rx="3" fill="{self.accent[2]}" filter="url(#pen2)"/></g>')
         o.append(f'<text x="{cx}" y="34" font-family="{FONT_B}" font-size="25" fill="#FFFFFF" '
                  f'font-weight="800">出发前确认清单</text>')
         o.append(f'<path d="M {cx} 42 L {cx+206} 42" stroke="{self.accent[2]}" stroke-width="3" '
                  f'stroke-linecap="round" filter="url(#glow)"/>')
+        o.append(brush_streak(cx, 46, 190, self.accent[2], seed=181, op=0.24))
+        o.append(doodle_star(cx + 260, 28, 8, self.accent[2], dark=True, op=0.6))
         for ci, col in enumerate([left, right]):
             x = cx + ci * (inner_w / 2)
             hd = "必办" if ci == 0 else "复核"
@@ -1119,12 +1398,17 @@ class Marker:
         o.append(f'<g transform="translate(0 {y0})">')
         o.append(f'<rect x="{CARD_X}" y="0" width="{CARD_W}" height="{ph}" rx="14" '
                  f'fill="{self.panel}" stroke="#2A3A52" stroke-width="2" filter="url(#pen2)"/>')
+        o.append(sketch_inner(CARD_X, 0, CARD_W, ph, self.accent[3], seed=191, dark=True))
+        o.append(corner_marks(CARD_X, 0, CARD_W, ph, self.accent[3], seed=191,
+                              dark=True, op=0.48))
         o.append(f'<g filter="url(#glow)"><rect x="{CARD_X+6}" y="18" width="6" '
                  f'height="{ph-36}" rx="3" fill="{self.accent[3]}" filter="url(#pen2)"/></g>')
         o.append(f'<text x="{cx}" y="34" font-family="{FONT_B}" font-size="25" fill="#FFFFFF" '
                  f'font-weight="800">信息来源</text>')
         o.append(f'<path d="M {cx} 42 L {cx+150} 42" stroke="{self.accent[3]}" stroke-width="3" '
                  f'stroke-linecap="round" filter="url(#glow)"/>')
+        o.append(brush_streak(cx, 46, 138, self.accent[3], seed=191, op=0.24))
+        o.append(doodle_star(cx + 210, 28, 8, self.accent[3], dark=True, op=0.6))
         for ci in range(2):
             sub = SOURCES[ci * half:(ci + 1) * half]
             x = cx + ci * (inner_w / 2)
@@ -1189,10 +1473,22 @@ def build_pdf(style, out_html):
         y += wh + 20
     blocks.append((f'<g transform="translate(0 {y})">{style.map()}</g>', MAP_H + 20, y))
     y += MAP_H + 20
+    rc, rh = ranking_block(style)
+    if rc:
+        blocks.append((f'<g transform="translate(0 {y})">{rc}</g>', rh + 20, y))
+        y += rh + 20
     for i, st in enumerate(STOPS):
         cc, h = style.card(st, i)
         blocks.append((f'<g transform="translate(0 {y})">{cc}</g>', h + 12, y))
         y += h + 12
+    nc, nh = niche_block(style)
+    if nc:
+        blocks.append((f'<g transform="translate(0 {y})">{nc}</g>', nh + 20, y))
+        y += nh + 20
+    hc, hh = hotel_block(style)
+    if hc:
+        blocks.append((f'<g transform="translate(0 {y})">{hc}</g>', hh + 20, y))
+        y += hh + 20
     tc, th = style.tips(0)
     blocks.append((f'<g transform="translate(0 {y})">{tc}</g>', th, y)); y += th
     fc, fh = style.footer(0)
@@ -1235,19 +1531,35 @@ def build_pdf(style, out_html):
 
 
 # ---------------------------------------------------------------- 交通面板
+def panel_box(style):
+    """共用面板的手绘边框回调，大面板加四角笔触，小卡片只加铅笔复描。"""
+    dark = style.key == "b"
+    accent = "#38E1FF" if dark else "#B9A57C"
+
+    def _box(x, y, w, h, f, s, sw=2, r=14, seed=None):
+        sd = 157 if seed is None else seed
+        if dark:
+            out = [('<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" '
+                    'stroke="%s" stroke-width="%s" filter="url(#pen2)"/>'
+                    % (x, y, w, h, r, f, s, sw)),
+                   sketch_inner(x, y, w, h, accent, seed=sd, dark=True)]
+        else:
+            out = [wrect(x, y, w, h, f, s, sw, r, seed=sd)]
+        if w >= 900 and h >= 150:
+            out.append(corner_marks(x, y, w, h, accent, seed=sd,
+                                    dark=dark, op=0.42 if dark else 0.38))
+        return "".join(out)
+
+    return _box
+
+
 def transport_block(style):
     if not B.TRANSPORT:
         return "", 0
     dark = style.key == "b"
     stroke = "#B9A57C" if not dark else "#2A3A52"
-    if dark:
-        box = (lambda x, y, w, h, f, s, sw=2, r=14, seed=None:
-               '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="%s" '
-               'stroke-width="%s" filter="url(#pen2)"/>' % (x, y, w, h, r, f, s, sw))
-    else:
-        box = wrect
     return B.transport_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
-                             sub=style.ink2, dark=dark, box=box)
+                             sub=style.ink2, dark=dark, box=panel_box(style))
 
 
 def transit_block(style):
@@ -1255,14 +1567,8 @@ def transit_block(style):
         return "", 0
     dark = style.key == "b"
     stroke = "#B9A57C" if not dark else "#2A3A52"
-    if dark:
-        box = (lambda x, y, w, h, f, s, sw=2, r=14, seed=None:
-               '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="%s" '
-               'stroke-width="%s" filter="url(#pen2)"/>' % (x, y, w, h, r, f, s, sw))
-    else:
-        box = wrect
     return B.transit_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
-                           sub=style.ink2, dark=dark, box=box)
+                           sub=style.ink2, dark=dark, box=panel_box(style))
 
 
 def packing_block(style):
@@ -1270,14 +1576,8 @@ def packing_block(style):
         return "", 0
     dark = style.key == "b"
     stroke = "#B9A57C" if not dark else "#2A3A52"
-    if dark:
-        box = (lambda x, y, w, h, f, s, sw=2, r=14, seed=None:
-               '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="%s" '
-               'stroke-width="%s" filter="url(#pen2)"/>' % (x, y, w, h, r, f, s, sw))
-    else:
-        box = wrect
     return B.packing_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
-                           sub=style.ink2, dark=dark, box=box)
+                           sub=style.ink2, dark=dark, box=panel_box(style))
 
 
 # ---------------------------------------------------------------- 天气面板
@@ -1286,14 +1586,35 @@ def weather_block(style):
         return "", 0
     dark = style.key == "b"
     stroke = "#B9A57C" if not dark else "#2A3A52"
-    if dark:
-        box = (lambda x, y, w, h, f, s, sw=2, r=14, seed=None:
-               '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s" stroke="%s" '
-               'stroke-width="%s" filter="url(#pen2)"/>' % (x, y, w, h, r, f, s, sw))
-    else:
-        box = wrect
     return B.weather_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
-                           sub=style.ink2, dark=dark, box=box)
+                           sub=style.ink2, dark=dark, box=panel_box(style))
+
+
+def ranking_block(style):
+    if not B.RANKING:
+        return "", 0
+    dark = style.key == "b"
+    stroke = "#B9A57C" if not dark else "#2A3A52"
+    return B.ranking_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+                           sub=style.ink2, dark=dark, box=panel_box(style))
+
+
+def niche_block(style):
+    if not B.NICHE_SPOTS:
+        return "", 0
+    dark = style.key == "b"
+    stroke = "#B9A57C" if not dark else "#2A3A52"
+    return B.niche_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+                         sub=style.ink2, dark=dark, box=panel_box(style))
+
+
+def hotel_block(style):
+    if not B.HOTELS:
+        return "", 0
+    dark = style.key == "b"
+    stroke = "#B9A57C" if not dark else "#2A3A52"
+    return B.hotel_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+                         sub=style.ink2, dark=dark, box=panel_box(style))
 
 
 # ---------------------------------------------------------------- 组装
@@ -1316,10 +1637,19 @@ def build(style):
     if wc:
         body.append(f'<g transform="translate(0 {y})">{wc}</g>'); y += wh + 20
     body.append(f'<g transform="translate(0 {y})">{style.map()}</g>'); y += MAP_H + 20
+    rc, rh = ranking_block(style)
+    if rc:
+        body.append(f'<g transform="translate(0 {y})">{rc}</g>'); y += rh + 20
     for i, st in enumerate(STOPS):
         cc, h = style.card(st, i)
         body.append(f'<g transform="translate(0 {y})">{cc}</g>')
         y += h + 12
+    nc, nh = niche_block(style)
+    if nc:
+        body.append(f'<g transform="translate(0 {y})">{nc}</g>'); y += nh + 20
+    hc, hh = hotel_block(style)
+    if hc:
+        body.append(f'<g transform="translate(0 {y})">{hc}</g>'); y += hh + 20
     tc, th = style.tips(0)
     body.append(f'<g transform="translate(0 {y})">{tc}</g>'); y += th
     fc, fh = style.footer(0)
