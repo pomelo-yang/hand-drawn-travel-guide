@@ -35,7 +35,13 @@
         ]
       ],
       "allergy": "车内提前除味与除尘，座椅套用防螨材质，备好替换外套",
-      "tag": "起点"
+      "tag": "起点",
+      "icons": [
+        "clock:约3小时",
+        "ticket:40元",
+        "people:老人友好"
+      ],
+      "etiquette": ""
     },
     {
       "day": 1,
@@ -1120,5 +1126,12 @@
       "reason": "室内动线短，不受降雨影响",
       "cost": "科技馆免费预约，停车另计"
     }
-  ]
+  ],
+  "ranking": {
+    "time_profile": "",
+    "hard_gates": [],
+    "fit_matrix": []
+  },
+  "niche_spots": [],
+  "hotels": []
 }
