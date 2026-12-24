@@ -2,6 +2,8 @@
 """生成手绘风南京元旦攻略图：SVG（连续长图 + 分页 PDF 用页面）"""
 import base64, os, math, json
 
+import icons as ICON
+
 BASE = os.environ.get("GUIDE_WORK_DIR", os.path.dirname(os.path.abspath(__file__)))
 SKETCH = os.environ.get("GUIDE_ART_DIR", os.path.join(BASE, "art"))
 CACHE = os.path.join(BASE, "img")
@@ -106,6 +108,18 @@ try:
     from trip_data import WEATHER, WEATHER_BACKUPS
 except ImportError:
     WEATHER, WEATHER_BACKUPS = {}, []
+try:
+    from trip_data import RANKING
+except ImportError:
+    RANKING = {}
+try:
+    from trip_data import NICHE_SPOTS
+except ImportError:
+    NICHE_SPOTS = []
+try:
+    from trip_data import HOTELS
+except ImportError:
+    HOTELS = []
 
 # ---------------------------------------------------------------- SVG 基础件
 def defs():
@@ -505,6 +519,331 @@ def packing_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
     return "".join(o), hh
 
 
+def ranking_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
+                  sub="#7A6E56", dark=False, box=None):
+    """目的地 TOP10 评选口径。出行时间、人群画像、适应度矩阵、硬门槛与反推荐。"""
+    if not RANKING:
+        return "", 0
+    box = box or wobbly_rect
+    filt = "rough2" if not dark else "pen2"
+    accent = "#C0392B" if not dark else "#38E1FF"
+    accent2 = "#2E5C74" if not dark else "#6EF2A0"
+    avoid_c = D1 if not dark else "#FF6B8A"
+    has_img = bool(RANKING.get("img")) and art_exists(RANKING["img"])
+    img_w = 216 if has_img else 0
+    text_w = MAP_W - 96 - img_w
+    rows = []
+
+    def add(ic, label, text, col):
+        if not text:
+            return
+        rows.append((ic, label, wrap(str(text), text_w - 120, 13), col))
+
+    add("people", "人群", RANKING.get("audience"), accent)
+    add("calendar", "时间", RANKING.get("time_profile"), accent2)
+    add("star", "维度", RANKING.get("criteria") or
+        "人群适配 · 季节时令 · 时段效率 · 拥挤预约 · 稀缺度 · 风险可控 · 性价比 · 场景表现", accent2)
+    add("info", "假设", RANKING.get("assumption"), sub)
+    for gt in (RANKING.get("hard_gates") or [])[:3]:
+        add("shield", "门槛", gt, avoid_c)
+    for ex in (RANKING.get("excluded") or [])[:3]:
+        add("avoid", "避开", ex, avoid_c)
+    if not rows:
+        return "", 0
+    row_hs = [max(26, len(lns) * 19 + 8) for _, _, lns, _ in rows]
+    rows_h = sum(row_hs)
+    matrix = RANKING.get("fit_matrix") or []
+    matrix_h = 0
+    if matrix:
+        n = min(len(matrix), 6)
+        matrix_h = 44 + ((n + 1) // 2) * 30 + 12
+    hh = 74 + max(rows_h, 220 if has_img else 0) + matrix_h + 26
+    o = [box(MAP_X, y0, MAP_W, hh, fill, stroke, 2.2, 18, seed=477)]
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="23" fill="%s" '
+             'font-weight="700">TOP10 内部评选口径</text>'
+             % (MAP_X + 24, y0 + 36, FONT_K, ink))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s">'
+             '按出行时间与人群筛选 · 入选 10 处 + 小众彩蛋 · 依据见信息来源</text>'
+             % (MAP_X + 260, y0 + 36, FONT_B, sub))
+    yy = y0 + 60
+    for (ic, label, lns, col), rh in zip(rows, row_hs):
+        o.append(ICON.icon(ic, MAP_X + 36, yy + 10, 21, col, filt=filt))
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s" '
+                 'font-weight="700">%s</text>'
+                 % (MAP_X + 54, yy + 15, FONT_K, col, esc(label)))
+        for li, ln in enumerate(lns):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s">%s</text>'
+                     % (MAP_X + 118, yy + 15 + li * 19, FONT_B, ink, esc(ln)))
+        yy += rh
+    if has_img:
+        ix = MAP_X + MAP_W - img_w - 22
+        ih = max(90, rows_h + 4)
+        o.append('<image x="%d" y="%d" width="%d" height="%d" '
+                 'preserveAspectRatio="xMidYMid slice" href="%s"/>'
+                 % (ix, y0 + 58, img_w, ih, sketch_b64(RANKING["img"], wpx=420, tag="rk")))
+        o.append('<rect x="%d" y="%d" width="%d" height="%d" rx="8" fill="none" '
+                 'stroke="%s" stroke-width="1.6" filter="url(#%s)"/>'
+                 % (ix, y0 + 58, img_w, ih, stroke, filt))
+    if matrix:
+        my = y0 + 74 + max(rows_h, 220 if has_img else 0)
+        o.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" '
+                 'stroke-width="1.2" stroke-dasharray="5 5" opacity="0.7"/>'
+                 % (MAP_X + 20, my, MAP_X + MAP_W - 20, my, stroke))
+        o.append(ICON.icon("check", MAP_X + 36, my + 22, 18, accent2, filt=filt))
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s" '
+                 'font-weight="700">人群适应度矩阵</text>'
+                 % (MAP_X + 54, my + 27, FONT_K, accent2))
+        colw = (MAP_W - 48) // 2
+        for i, raw in enumerate(matrix[:6]):
+            if isinstance(raw, dict):
+                ic = raw.get("icon") or "people"
+                label = str(raw.get("label") or "")
+                val = str(raw.get("value") or "")
+            else:
+                parts = str(raw).split(":", 2)
+                ic = parts[0] if len(parts) > 0 else "people"
+                label = parts[1] if len(parts) > 1 else ""
+                val = parts[2] if len(parts) > 2 else ""
+            cx = MAP_X + 24 + (i % 2) * colw
+            cy = my + 42 + (i // 2) * 30
+            o.append(ICON.icon(ic, cx + 10, cy + 10, 17, accent if i % 2 else accent2, filt=filt))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s" '
+                     'font-weight="700">%s</text>'
+                     % (cx + 26, cy + 15, FONT_K, ink, esc(label)))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s">%s</text>'
+                     % (cx + 26 + min(96, len(label) * 13 + 8), cy + 15, FONT_B, sub, esc(val)))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="11.5" fill="%s">'
+             '票价、开放时间、预约与停车以信息来源为准，建议按实际情况调整。</text>'
+             % (MAP_X + 24, y0 + hh - 14, FONT_B, sub))
+    return "".join(o), hh
+
+
+def niche_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
+                sub="#7A6E56", dark=False, box=None):
+    """小众彩蛋栏。最多 2 席，独立于 TOP10，空数组时隐藏。"""
+    items = (NICHE_SPOTS or [])[:2]
+    if not items:
+        return "", 0
+    box = box or wobbly_rect
+    filt = "rough2" if not dark else "pen2"
+    accent = "#2E5C74" if not dark else "#6EF2A0"
+    warn = "#C0392B" if not dark else "#FF6B8A"
+    pad = 20
+    gap = 20
+    cw = (MAP_W - pad * 2 - gap) // 2
+    ch = 316
+    hh = 68 + ch + 24
+    o = [box(MAP_X, y0, MAP_W, hh, fill, stroke, 2.2, 18, seed=577)]
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="23" fill="%s" '
+             'font-weight="700">小众彩蛋 · 顺路加插</text>'
+             % (MAP_X + 24, y0 + 36, FONT_K, ink))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s">'
+             '低热度高辨识度 · 可作为替换或加插</text>'
+             % (MAP_X + 266, y0 + 36, FONT_B, sub))
+    for i, sp in enumerate(items):
+        cx = MAP_X + pad + i * (cw + gap)
+        cy = y0 + 56
+        col = sp.get("color") or (D2 if i == 0 else D3)
+        o.append(box(cx, cy, cw, ch, fill, stroke, 1.6, 12, seed=580 + i))
+        iw, ih = cw - 28, 146
+        ix, iy = cx + 14, cy + 14
+        img = sp.get("img")
+        if img and art_exists(img):
+            cid = "niche%d" % i
+            o.append('<clipPath id="%s"><rect x="%d" y="%d" width="%d" height="%d" rx="8"/></clipPath>'
+                     % (cid, ix, iy, iw, ih))
+            o.append('<image x="%d" y="%d" width="%d" height="%d" '
+                     'preserveAspectRatio="xMidYMid slice" clip-path="url(#%s)" href="%s"/>'
+                     % (ix, iy, iw, ih, cid, sketch_b64(img, wpx=420, tag="ni%d" % i)))
+        else:
+            o.append(wobbly_rect(ix, iy, iw, ih, fill, stroke, 1.4, 8, seed=590 + i))
+            o.append(ICON.icon("star", ix + iw / 2, iy + ih / 2 - 8, 44, col, filt=filt))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s" '
+                     'text-anchor="middle">%s</text>'
+                     % (ix + iw / 2, iy + ih / 2 + 36, FONT_B, sub, esc(sp.get("title") or "")))
+        o.append('<rect x="%d" y="%d" width="%d" height="%d" rx="8" fill="none" '
+                 'stroke="%s" stroke-width="1.6" filter="url(#%s)"/>'
+                 % (ix, iy, iw, ih, stroke, filt))
+        ty = cy + 180
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="21" fill="%s" '
+                 'font-weight="700">%s</text>'
+                 % (cx + 16, ty, FONT_K, ink, esc(sp.get("title") or "")))
+        if sp.get("tag"):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s" '
+                     'font-weight="700">[%s]</text>'
+                     % (cx + cw - 16 - len(sp["tag"]) * 12, ty, FONT_B, warn, esc(sp["tag"])))
+        sy = ty + 24
+        for li, ln in enumerate(wrap(str(sp.get("sub") or ""), cw - 34, 13)[:2]):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s">%s</text>'
+                     % (cx + 16, sy + li * 18, FONT_B, sub, esc(ln)))
+        iy2 = sy + 42
+        icx = cx + 20
+        for raw in (sp.get("icons") or [])[:3]:
+            if isinstance(raw, dict):
+                ic, val = raw.get("icon", "star"), str(raw.get("value", ""))
+            else:
+                p = str(raw).split(":", 1)
+                ic, val = (p[0], p[1]) if len(p) > 1 else ("star", p[0])
+            if not val:
+                continue
+            o.append(ICON.icon(ic, icx + 9, iy2 + 9, 17, col, filt=filt))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12.5" fill="%s" '
+                     'font-weight="700">%s</text>'
+                     % (icx + 22, iy2 + 14, FONT_B, ink, esc(val)))
+            icx += 22 + sum(wid(c, 12.5) for c in val) + 16
+            if icx > cx + cw - 90:
+                break
+        if sp.get("time_window"):
+            o.append(ICON.icon("calendar", cx + 20, cy + ch - 22, 16, accent, filt=filt))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12" fill="%s">%s</text>'
+                     % (cx + 36, cy + ch - 17, FONT_B, sub, esc(sp["time_window"])))
+    return "".join(o), hh
+
+
+def hotel_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
+                sub="#7A6E56", dark=False, box=None):
+    """住宿推荐面板。区域类型、距景点距离、周边交通、基础信息与未预订提醒。"""
+    items = (HOTELS or [])[:2]
+    if not items:
+        return "", 0
+    box = box or wobbly_rect
+    filt = "rough2" if not dark else "pen2"
+    accent = "#C0392B" if not dark else "#38E1FF"
+    accent2 = "#2E5C74" if not dark else "#6EF2A0"
+    warn = "#B4452F" if not dark else "#FF6B8A"
+    area_colors = {
+        "金融区": "#2E5C74", "工业区": "#6B7280", "居民区": "#4E6E42",
+        "科创区": "#37558A", "文旅区": "#B4452F", "郊县": "#855274",
+    }
+    header_h = 64
+    card_hs = []
+    for hp in items:
+        h = 220
+        if hp.get("distances"):
+            h += 26 + len(hp["distances"][:3]) * 22
+        if hp.get("nearby"):
+            h += 22 + len(wrap(str(hp["nearby"]), MAP_W - 150, 13)) * 19
+        if hp.get("transport"):
+            h += 22 + len(wrap(str(hp["transport"]), MAP_W - 150, 13)) * 19
+        if hp.get("basic"):
+            h += 22 + len(wrap(str(hp["basic"]), MAP_W - 150, 13)) * 19
+        if not hp.get("booked") and hp.get("pending"):
+            h += 44 + len(wrap(str(hp["pending"]), MAP_W - 150, 13)) * 18
+        card_hs.append(h)
+    hh = header_h + sum(card_hs) + 24 + (len(card_hs) - 1) * 16
+    o = [box(MAP_X, y0, MAP_W, hh, fill, stroke, 2.2, 18, seed=677)]
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="23" fill="%s" '
+             'font-weight="700">住宿推荐 · 区域与动线</text>'
+             % (MAP_X + 24, y0 + 36, FONT_K, ink))
+    o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s">'
+             '按人群与出行时间匹配 · 标注距景点距离与城市区域</text>'
+             % (MAP_X + 290, y0 + 36, FONT_B, sub))
+    yy = y0 + header_h
+    for idx, (hp, ch) in enumerate(zip(items, card_hs)):
+        o.append(box(MAP_X + 18, yy, MAP_W - 36, ch, fill, stroke, 1.6, 12, seed=680 + idx))
+        col = hp.get("color") or area_colors.get(hp.get("area"), accent2)
+        iw, ih = 236, 156
+        ix, iy = MAP_X + 34, yy + 16
+        img = hp.get("img")
+        if img and art_exists(img):
+            cid = "hotel%d" % idx
+            o.append('<clipPath id="%s"><rect x="%d" y="%d" width="%d" height="%d" rx="8"/></clipPath>'
+                     % (cid, ix, iy, iw, ih))
+            o.append('<image x="%d" y="%d" width="%d" height="%d" '
+                     'preserveAspectRatio="xMidYMid slice" clip-path="url(#%s)" href="%s"/>'
+                     % (ix, iy, iw, ih, cid, sketch_b64(img, wpx=420, tag="ho%d" % idx)))
+        else:
+            o.append(wobbly_rect(ix, iy, iw, ih, fill, stroke, 1.4, 8, seed=690 + idx))
+            o.append(ICON.icon("pin", ix + iw / 2, iy + ih / 2 - 10, 42, col, filt=filt))
+        o.append('<rect x="%d" y="%d" width="%d" height="%d" rx="8" fill="none" '
+                 'stroke="%s" stroke-width="1.6" filter="url(#%s)"/>'
+                 % (ix, iy, iw, ih, stroke, filt))
+        tx = ix + iw + 20
+        tw = MAP_W - 36 - iw - 56
+        ty = yy + 36
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="22" fill="%s" '
+                 'font-weight="700">%s</text>'
+                 % (tx, ty, FONT_K, ink, esc(hp.get("name") or "")))
+        area = hp.get("area") or "其他"
+        aw = len(area) * 15 + 22
+        o.append(f'<rect x="{tx}" y="{ty+10}" width="{aw}" height="24" rx="6" '
+                 f'fill="{area_colors.get(area, accent2)}" filter="url(#{filt})"/>')
+        o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="#FFFFFF" '
+                 'text-anchor="middle" font-weight="700">%s</text>'
+                 % (tx + aw / 2, ty + 27, FONT_B, esc(area)))
+        if hp.get("tag"):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12.5" fill="%s" '
+                     'font-weight="700">%s</text>'
+                     % (tx + aw + 12, ty + 27, FONT_B, warn, esc(hp["tag"])))
+        if hp.get("district"):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12.5" fill="%s">%s</text>'
+                     % (tx, ty + 56, FONT_B, sub, esc(hp["district"])))
+        if hp.get("price"):
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="12.5" fill="%s" '
+                     'font-weight="700">%s</text>'
+                     % (tx, ty + 76, FONT_B, col, esc(hp["price"])))
+        if hp.get("reason"):
+            for li, ln in enumerate(wrap(str(hp["reason"]), tw, 13)[:2]):
+                o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s">%s</text>'
+                         % (tx, ty + 98 + li * 18, FONT_B, ink, esc(ln)))
+        ry = iy + ih + 16
+        icx = MAP_X + 36
+        for raw in (hp.get("icons") or [])[:4]:
+            if isinstance(raw, dict):
+                ic, val = raw.get("icon", "info"), str(raw.get("value", ""))
+            else:
+                p = str(raw).split(":", 1)
+                ic, val = (p[0], p[1]) if len(p) > 1 else ("info", p[0])
+            if not val:
+                continue
+            o.append(ICON.icon(ic, icx + 9, ry + 9, 17, col, filt=filt))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s" '
+                     'font-weight="700">%s</text>'
+                     % (icx + 22, ry + 14, FONT_B, ink, esc(val)))
+            icx += 22 + sum(wid(c, 13) for c in val) + 18
+            if icx > MAP_X + MAP_W - 120:
+                break
+        ry += 30
+        if hp.get("distances"):
+            o.append(ICON.icon("route", MAP_X + 42, ry + 8, 18, accent2, filt=filt))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="14" fill="%s" '
+                     'font-weight="700">距推荐景点</text>'
+                     % (MAP_X + 60, ry + 13, FONT_K, accent2))
+            dists = hp["distances"][:3]
+            colw = (MAP_W - 120) // 2
+            for di, d in enumerate(dists):
+                dx = MAP_X + 60 + (di % 2) * colw
+                dy = ry + 36 + (di // 2) * 22
+                o.append('<text x="%d" y="%d" font-family="%s" font-size="12.5" fill="%s">%s</text>'
+                         % (dx, dy, FONT_B, ink, esc(d)))
+            ry += 42 + ((len(dists) + 1) // 2) * 22
+        for ic, label, key in [("pin", "区域周边", "nearby"),
+                               ("route", "交通信息", "transport"),
+                               ("info", "基础信息", "basic")]:
+            val = hp.get(key)
+            if not val:
+                continue
+            o.append(ICON.icon(ic, MAP_X + 42, ry + 8, 17, col, filt=filt))
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13.5" fill="%s" '
+                     'font-weight="700">%s</text>'
+                     % (MAP_X + 60, ry + 13, FONT_K, col, esc(label)))
+            for li, ln in enumerate(wrap(str(val), MAP_W - 150, 13)[:3]):
+                o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s">%s</text>'
+                         % (MAP_X + 150, ry + 13 + li * 19, FONT_B, ink, esc(ln)))
+            ry += 22 + len(wrap(str(val), MAP_W - 150, 13)[:3]) * 19
+        if not hp.get("booked") and hp.get("pending"):
+            o.append(wobbly_rect(MAP_X + 34, ry + 4, MAP_W - 68, 40, fill, warn,
+                                 1.4, 8, seed=698 + idx))
+            o.append(ICON.icon("calendar", MAP_X + 52, ry + 24, 17, warn, filt=filt))
+            pend = wrap(str(hp["pending"]), MAP_W - 260, 13)
+            ptxt = pend[0] + ("…" if len(pend) > 1 else "")
+            o.append('<text x="%d" y="%d" font-family="%s" font-size="13" fill="%s" '
+                     'font-weight="700">未预订 · 下单前核验 %s</text>'
+                     % (MAP_X + 70, ry + 29, FONT_B, warn, esc(ptxt)))
+        yy += ch + 16
+    return "".join(o), hh
+
+
 def weather_panel(y0=0, fill="#FFFDF7", stroke="#C8BCA0", ink=INK,
                   sub="#6B6152", dark=False, box=None):
     """天气、穿衣建议与坏天气备选。无 weather 数据时整块省略。"""
@@ -629,14 +968,28 @@ TXT_X = CARD_X + IMG_W + 26
 TXT_W = CARD_X + CARD_W - TXT_X - 8
 
 
+BOX_PAD_X = 14
+BOX_TOP = 10
+BOX_HEAD_H = 28
+BOX_LINE_H = 18
+BOX_BOT = 10
+BOX_HEAD_Y = BOX_TOP + 16
+BOX_LINE_Y = BOX_TOP + BOX_HEAD_H + 13
+
+
+def box_height(n_lines):
+    return BOX_TOP + BOX_HEAD_H + n_lines * BOX_LINE_H + BOX_BOT
+
+
 def card_height(st):
     h = 96                                   # 标题区
     for lb, txt in st["info"]:
         lines = wrap(txt, TXT_W - 78, 14.5)
         h += max(28, len(lines) * 20 + 8)
-    al = len(wrap(st["allergy"], TXT_W - 60, 13))
-    h += al * 18 + 58                         # 过敏条
-    h += 46                                   # 底部余量
+    h += box_height(len(wrap(st["allergy"], TXT_W - 2 * BOX_PAD_X, 13))) + 10
+    if st.get("etiquette"):
+        h += box_height(len(wrap(st["etiquette"], TXT_W - 2 * BOX_PAD_X, 13))) + 10
+    h += 20                                   # 底部余量
     return h
 
 
@@ -732,15 +1085,27 @@ def render_card(st, idx):
             o.append(f'<text x="{TXT_X+cw+9}" y="{y+14+i*20}" font-family="{FONT_B}" '
                      f'font-size="14.5" fill="#3A3A3A">{esc(ln)}</text>')
         y += max(28, len(lines) * 20 + 8)
-    # 过敏条
-    alines = wrap(st["allergy"], TXT_W - 60, 13)
-    abox = len(alines) * 18 + 58
-    o.append(wobbly_rect(TXT_X, y - 2, TXT_W, abox, "#F3EEFF", "#A78BD6", 1.4, 10, seed=idx + 61))
-    o.append(f'<text x="{TXT_X+12}" y="{y+25}" font-family="{FONT_K}" font-size="14.5" fill="#5B3FA8" '
-             f'font-weight="700">过敏提醒</text>')
+    # 过敏提醒框（与礼仪框同宽同边距，上下对称）
+    alines = wrap(st["allergy"], TXT_W - 2 * BOX_PAD_X, 13)
+    abox = box_height(len(alines))
+    o.append(f'<rect x="{TXT_X}" y="{y}" width="{TXT_W}" height="{abox}" rx="8" '
+             f'fill="#F3EEFF" stroke="#A78BD6" stroke-width="1.4"/>')
+    o.append(f'<text x="{TXT_X+BOX_PAD_X}" y="{y+BOX_HEAD_Y}" font-family="{FONT_K}" '
+             f'font-size="14.5" fill="#5B3FA8" font-weight="700">! 过敏提醒</text>')
     for i, ln in enumerate(alines):
-        o.append(f'<text x="{TXT_X+12}" y="{y+45+i*18}" font-family="{FONT_B}" font-size="13" '
-                 f'fill="#4A3A78">{esc(ln)}</text>')
+        o.append(f'<text x="{TXT_X+BOX_PAD_X}" y="{y+BOX_LINE_Y+i*BOX_LINE_H}" '
+                 f'font-family="{FONT_B}" font-size="13" fill="#4A3A78">{esc(ln)}</text>')
+    y += abox + 10
+    if st.get("etiquette"):
+        el = wrap(st["etiquette"], TXT_W - 2 * BOX_PAD_X, 13)
+        eb = box_height(len(el))
+        o.append(f'<rect x="{TXT_X}" y="{y}" width="{TXT_W}" height="{eb}" rx="8" '
+                 f'fill="#F2EFE8" stroke="#8C8578" stroke-width="1.5"/>')
+        o.append(f'<text x="{TXT_X+BOX_PAD_X}" y="{y+BOX_HEAD_Y}" font-family="{FONT_K}" '
+                 f'font-size="14.5" fill="#4A453D" font-weight="700">场所礼仪 · 衣着与红线</text>')
+        for i, ln in enumerate(el):
+            o.append(f'<text x="{TXT_X+BOX_PAD_X}" y="{y+BOX_LINE_Y+i*BOX_LINE_H}" '
+                     f'font-family="{FONT_B}" font-size="13" fill="#5C564C">{esc(ln)}</text>')
     o.append('</g>')
     return "".join(o), h
 
@@ -1029,8 +1394,17 @@ def build_pages():
     if wc:
         blocks.append(("weather", (wc, wh)))
     blocks.append(("map", None))
+    rk, rh = ranking_panel(0)
+    if rk:
+        blocks.append(("ranking", (rk, rh)))
     for i, st in enumerate(STOPS):
         blocks.append(("card", (i, st)))
+    nc, nh = niche_panel(0)
+    if nc:
+        blocks.append(("niche", (nc, nh)))
+    hc, hh = hotel_panel(0)
+    if hc:
+        blocks.append(("hotel", (hc, hh)))
     blocks.append(("tips", None))
     blocks.append(("footer", None))
 
@@ -1043,7 +1417,7 @@ def build_pages():
             blk = (render_cover(0)[0], 196 + 18)
         elif kind == "timeline":
             blk = (render_timeline(), TL_H + 20)
-        elif kind in ("transport", "transit", "packing", "weather"):
+        elif kind in ("transport", "transit", "packing", "weather", "ranking", "niche", "hotel"):
             blk = (payload[0], payload[1] + 20)
         elif kind == "map":
             blk = (render_map(), MAP_H + 20)
