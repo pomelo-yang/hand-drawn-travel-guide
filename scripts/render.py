@@ -16,7 +16,7 @@ import make_data  # noqa: E402
 
 def prepare_sources(work_dir, overrides):
     """按 text 表替换脚本内的固定文案，再复制到工作目录。"""
-    for name in ("core.py", "styles.py"):
+    for name in ("core.py", "styles.py", "icons.py"):
         src = os.path.join(HERE, name)
         with open(src, "r", encoding="utf-8") as f:
             code = f.read()
