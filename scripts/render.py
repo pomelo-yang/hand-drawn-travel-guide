@@ -27,7 +27,9 @@ def prepare_sources(work_dir, overrides):
             f.write(code)
 
 
-def run(config_path, work_dir, style="both"):
+def run(config_path, work_dir, style="both", tone="color"):
+    if style in ("neon", "b", "夜行霓虹版", "霓虹"):
+        raise ValueError("夜行霓虹版已取消，请选用 journal（复古手账版）或 ink（宋代水墨风）")
     config_path = os.path.abspath(config_path)
     work_dir = os.path.abspath(work_dir)
     os.makedirs(work_dir, exist_ok=True)
@@ -55,7 +57,7 @@ def run(config_path, work_dir, style="both"):
     if style == "both":
         core = importlib.import_module("core")
         core.main()
-    styles.main(style)
+    styles.main(style, tone)
 
     touched = []
     for fn in sorted(os.listdir(work_dir)):
@@ -87,6 +89,8 @@ if __name__ == "__main__":
     ap.add_argument("--config", required=True, help="trip.json 绝对路径")
     ap.add_argument("--work", required=True, help="输出工作目录，脚本与数据写入此处")
     ap.add_argument("--style", default="both",
-                    help="both / journal(复古手账版) / neon(夜行霓虹版)，默认 both")
+                    help="both / journal(复古手账版) / ink(宋代水墨风)，默认 both")
+    ap.add_argument("--tone", default="color",
+                    help="宋代水墨风配色：color(青绿设色，默认) / mono(纯墨素雅)")
     a = ap.parse_args()
-    run(a.config, a.work, a.style)
+    run(a.config, a.work, a.style, a.tone)
