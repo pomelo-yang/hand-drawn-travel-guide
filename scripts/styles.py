@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""两种新手绘风格的长图生成器
+"""两种长图风格生成器
 风格 A：复古旅行手账（Scrapbook / 牛皮纸 · 胶带 · 橡皮章 · 拍立得）
-风格 B：夜行霓虹马克笔（Night Marker / 深色底 · 荧光笔触 · 夜景路线）
+风格 C：宋代水墨（Song Ink / 宣纸 · 青绿设色或纯墨 · 朱印 · 留白 · 文字后嵌）
 信息结构与 build_sketchmap.py 完全一致，仅视觉风格不同。
+夜行霓虹版自 1.1.0 起取消。
 """
-import base64, os, math, random
+import base64, os, math, random, re
 
 import core as B
 import icons as ICON
@@ -35,27 +36,235 @@ TL_X, TL_Y, TL_W, TL_H = 60, 0, W - 120, 356
 
 DAYS = ["#B4452F", "#3A5A8C", "#5F7A45"]
 
+# 共用面板与提醒框的水墨色映射：把复古彩色调为墨分五色，朱砂仅留作印记与红线提示
+INK_KEEP = set(["#1B2F2C", "#24413C", "#266E82", "#2A6E82", "#2E7C8E", "#2F8B6E", "#3C8FA0", "#3C9676", "#4AA483", "#B57642", "#BFA274", "#C4342A", "#C79948", "#C7E2DA", "#CBB98B", "#D2A044", "#D8C89A", "#DFEFE9", "#EFE5C8", "#F5EFDD", "#FBF5E4", "#FCF8EC"]) | {
+    "#1F6E8C", "#3C8FA0", "#2F8B6E", "#5EAD8A", "#C4342A", "#D96B43", "#C79948",
+    "#B57642", "#D2A044", "#1B2F2C", "#FCF8EC", "#EFE5C8", "#D8C89A", "#4A635C",
+}
+
+
+def _ink_map(m):
+    """把复古彩色映射到宋画青绿设色板：石青、石绿、朱砂、藤黄、赭石，墨骨不变。"""
+    h = m.group(0)[1:].upper()
+    if h in INK_KEEP:
+        return "#" + h
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    mx, mn = max(r, g, b), min(r, g, b)
+    sat = (mx - mn) / (mx or 1)
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    if sat > 0.16:
+        if r > g * 1.22 and r > b * 1.22:
+            return "#C4342A" if lum < 150 else "#D96B43"
+        if b >= r * 1.08 and b >= g * 0.94:
+            return "#1F6E8C" if lum < 150 else "#3C8FA0"
+        if g > r * 1.06 and g > b * 1.02:
+            return "#2F8B6E" if lum < 150 else "#5EAD8A"
+        if r > b * 1.20 and g > b * 1.08:
+            return "#C79948" if lum < 190 else "#D8C89A"
+    if lum > 232:
+        return "#FCF8EC"
+    if lum > 195:
+        return "#EFE5C8"
+    if lum > 150:
+        return "#D8C89A"
+    if lum > 105:
+        return "#3C9676"
+    if lum > 60:
+        return "#2A6E82"
+    return "#1B2F2C"
+
+
+def _inkify(svg):
+    """仅对水墨风输出的 SVG 片段做青绿设色转换，不改动位图 base64 与文字内容。"""
+    return re.sub(r"#[0-9A-Fa-f]{6}", _ink_map, svg)
+
+
+# 水墨风配色子选项：color = 宋画青绿设色（默认），mono = 纯墨素雅
+INK_TONE = "color"
+_INK_MONO_WRAPPED = False
+_INK_ORIGINAL_METHODS = {}
+
+INK_KEEP_MONO = {
+    "#F3EFE3", "#F9F6ED", "#F7F4EA", "#EFECE0", "#242627", "#4C504D",
+    "#777B76", "#9A9D95", "#A63D2F", "#666965", "#B6B7AC", "#8A8D86",
+    "#5C605B", "#5C6569", "#7A7E79", "#8C9089", "#E9ECE8", "#D8DBD4",
+}
+
+SONG_TO_MONO = {
+    "#1B2F2C": "#242627", "#24413C": "#333635", "#266E82": "#3F4A4C",
+    "#2A6E82": "#4C504D", "#2E7C8E": "#5C605B", "#3C8FA0": "#7B8487",
+    "#2F8B6E": "#666965", "#3C9676": "#6E736E", "#4AA483": "#777B76",
+    "#B57642": "#8C9089", "#8A8D86": "#8C9089", "#BFA274": "#9A9689",
+    "#C4342A": "#A63D2F", "#D96B43": "#A63D2F", "#C79948": "#9A9D95",
+    "#C7E2DA": "#D8DBD4", "#CBB98B": "#C9C6BA", "#D2A044": "#9FA29B",
+    "#D8C89A": "#B6B7AC", "#DFEFE9": "#E9ECE8", "#EFE5C8": "#EFECE0",
+    "#F5EFDD": "#F3EFE3", "#FBF5E4": "#F7F4EA", "#FCF8EC": "#F9F6ED",
+    "#1F6E8C": "#4C504D", "#5EAD8A": "#777B76", "#4A635C": "#5C605B",
+}
+_MONO_RE = re.compile("|".join(re.escape(k) for k in sorted(SONG_TO_MONO, key=len, reverse=True)))
+
+
+def _mono_tone(svg):
+    """把青绿设色板整体转回墨分五色，朱砂仅留作印记与红线提示。"""
+    return _MONO_RE.sub(lambda m: SONG_TO_MONO[m.group(0)], svg)
+
+
+def _ink_map_mono(m):
+    """纯墨映射：彩色归墨分五色，饱和红保留朱砂。"""
+    h = m.group(0)[1:].upper()
+    if h in INK_KEEP_MONO:
+        return "#" + h
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    sat = (max(r, g, b) - min(r, g, b)) / (max(r, g, b) or 1)
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    if sat > 0.45 and r > g * 1.35 and r > b * 1.35:
+        return "#A63D2F"
+    if lum > 232:
+        return "#F9F6ED"
+    if lum > 195:
+        return "#EAE6D9"
+    if lum > 150:
+        return "#B6B7AC"
+    if lum > 105:
+        return "#777B76"
+    if lum > 60:
+        return "#4C504D"
+    return "#242627"
+
+
+def _ink_map(m):
+    """把复古彩色映射到宋画青绿设色板：石青、石绿、朱砂、藤黄、赭石，墨骨不变。"""
+    h = m.group(0)[1:].upper()
+    if h in INK_KEEP:
+        return "#" + h
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    mx, mn = max(r, g, b), min(r, g, b)
+    sat = (mx - mn) / (mx or 1)
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    if sat > 0.16:
+        if r > g * 1.22 and r > b * 1.22:
+            return "#C4342A" if lum < 150 else "#D96B43"
+        if b >= r * 1.08 and b >= g * 0.94:
+            return "#1F6E8C" if lum < 150 else "#3C8FA0"
+        if g > r * 1.06 and g > b * 1.02:
+            return "#2F8B6E" if lum < 150 else "#5EAD8A"
+        if r > b * 1.20 and g > b * 1.08:
+            return "#C79948" if lum < 190 else "#D8C89A"
+    if lum > 232:
+        return "#FCF8EC"
+    if lum > 195:
+        return "#EFE5C8"
+    if lum > 150:
+        return "#D8C89A"
+    if lum > 105:
+        return "#3C9676"
+    if lum > 60:
+        return "#2A6E82"
+    return "#1B2F2C"
+
+
+def _inkify(svg):
+    """仅对水墨风输出的 SVG 片段做设色转换，不改动位图 base64 与文字内容。"""
+    return re.sub(r"#[0-9A-Fa-f]{6}", _ink_map_mono if INK_TONE == "mono" else _ink_map, svg)
+
+
+def _inkwash_image_mono(im):
+    """彩色手绘转纯墨水墨：墨分五色、宣纸底、淡墨晕染与细勾线。图内绝不绘制文字。"""
+    from PIL import Image, ImageOps, ImageFilter, ImageDraw
+    import random
+    g = ImageOps.autocontrast(ImageOps.grayscale(im), cutoff=1)
+    paper = (245, 240, 227)
+
+    def _ch(v, pc, ic):
+        t = (v / 255.0) ** 0.90
+        ink = (1 - t) * 0.88
+        if v > 205:
+            ink *= 0.32
+        return int(pc * (1 - ink) + ic * ink)
+
+    out = Image.merge("RGB", (
+        g.point([_ch(v, paper[0], 34) for v in range(256)]),
+        g.point([_ch(v, paper[1], 36) for v in range(256)]),
+        g.point([_ch(v, paper[2], 39) for v in range(256)]),
+    ))
+    out = Image.blend(out, out.filter(ImageFilter.GaussianBlur(1.4)), 0.32)
+    e = g.filter(ImageFilter.FIND_EDGES)
+    mask = e.point(lambda p: int(min(255, max(0, (p - 55) * 3)) * 0.22)).filter(
+        ImageFilter.GaussianBlur(0.7))
+    out = Image.composite(Image.new("RGB", out.size, (34, 36, 38)), out, mask)
+    rnd = random.Random(11)
+    fib = Image.new("RGBA", out.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(fib)
+    for _ in range(160):
+        x = rnd.randint(0, out.size[0])
+        y = rnd.randint(0, out.size[1])
+        l = rnd.randint(12, 60)
+        d.line((x, y, x + l, y + rnd.randint(-1, 1)),
+               fill=(92, 82, 66, rnd.randint(8, 20)), width=1)
+    return Image.alpha_composite(out.convert("RGBA"), fib).convert("RGB")
+
 
 # ---------------------------------------------------------------- 图片预处理
+def _inkwash_image(im):
+    """彩色手绘转宋画青绿设色：提纯石青石绿赭石朱砂，保留宣纸底、淡墨勾线与晕染。图内不绘文字。"""
+    from PIL import Image, ImageOps, ImageFilter, ImageEnhance, ImageDraw
+    import random
+    im = ImageEnhance.Color(im).enhance(1.42)
+    im = ImageEnhance.Contrast(im).enhance(1.12)
+    im = ImageEnhance.Brightness(im).enhance(1.03)
+    r, g0, b = im.split()
+    r = r.point(lambda v: min(255, int(v * 0.97)))
+    g0 = g0.point(lambda v: min(255, int(v * 1.02)))
+    b = b.point(lambda v: min(255, int(v * 0.99)))
+    im = Image.merge("RGB", (r, g0, b))
+    g = ImageOps.autocontrast(ImageOps.grayscale(im), cutoff=1)
+    paper = Image.new("RGB", im.size, (246, 239, 220))
+    out = Image.blend(im, paper, 0.15)
+    out = Image.blend(out, out.filter(ImageFilter.GaussianBlur(1.0)), 0.16)
+    e = g.filter(ImageFilter.FIND_EDGES)
+    mask = e.point(lambda p: int(min(255, max(0, (p - 66) * 2.4)) * 0.27)).filter(
+        ImageFilter.GaussianBlur(0.6))
+    out = Image.composite(Image.new("RGB", out.size, (27, 47, 44)), out, mask)
+    rnd = random.Random(11)
+    fib = Image.new("RGBA", out.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(fib)
+    for _ in range(160):
+        x = rnd.randint(0, out.size[0])
+        y = rnd.randint(0, out.size[1])
+        l = rnd.randint(12, 60)
+        d.line((x, y, x + l, y + rnd.randint(-1, 1)),
+               fill=(92, 82, 66, rnd.randint(8, 20)), width=1)
+    return Image.alpha_composite(out.convert("RGBA"), fib).convert("RGB")
+
+
 def img_b64(fname, style, wpx=520):
-    tag = ("a_" if style == "a" else "b_") + fname
+    tag = ("m_" if (style == "c" and INK_TONE == "mono") else "c_" if style == "c" else "b_" if style == "b" else "a_") + fname
     cache = os.path.join(CACHE, "s2_" + tag + ".jpg")
     if not os.path.exists(cache):
         from PIL import Image, ImageEnhance
-        src = os.path.join(SKETCH, fname + ".png")
-        im = Image.open(src).convert("RGB")
-        if style == "b":
-            im = ImageEnhance.Color(im).enhance(0.40)
-            im = ImageEnhance.Contrast(im).enhance(1.28)
-            im = ImageEnhance.Brightness(im).enhance(0.90)
-            r, g, b = im.split()
-            r = r.point(lambda v: min(255, int(v * 0.84)))
-            g = g.point(lambda v: min(255, int(v * 0.97)))
-            b = b.point(lambda v: min(255, int(v * 1.16)))
-            im = Image.merge("RGB", (r, g, b))
+        if style == "c":
+            ink_path = os.path.join(SKETCH, fname + "_ink.png")
+            src = ink_path if os.path.exists(ink_path) else os.path.join(SKETCH, fname + ".png")
+            im = Image.open(src).convert("RGB")
+            if os.path.exists(ink_path):
+                im = ImageEnhance.Color(im).enhance(0.25 if INK_TONE == "mono" else 1.35)
+            else:
+                im = _inkwash_image_mono(im) if INK_TONE == "mono" else _inkwash_image(im)
         else:
-            im = ImageEnhance.Color(im).enhance(1.05)
-            im = ImageEnhance.Brightness(im).enhance(1.03)
+            src = os.path.join(SKETCH, fname + ".png")
+            im = Image.open(src).convert("RGB")
+            if style == "b":
+                im = ImageEnhance.Color(im).enhance(0.40)
+                im = ImageEnhance.Contrast(im).enhance(1.28)
+                im = ImageEnhance.Brightness(im).enhance(0.90)
+                r, g, b = im.split()
+                r = r.point(lambda v: min(255, int(v * 0.84)))
+                g = g.point(lambda v: min(255, int(v * 0.97)))
+                b = b.point(lambda v: min(255, int(v * 1.16)))
+                im = Image.merge("RGB", (r, g, b))
+            else:
+                im = ImageEnhance.Color(im).enhance(1.05)
+                im = ImageEnhance.Brightness(im).enhance(1.03)
         nw = wpx
         nh = int(im.size[1] * nw / im.size[0])
         im = im.resize((nw, nh), Image.LANCZOS)
@@ -82,6 +291,9 @@ def placeholder_svg(style, kind, x, y, w, h, color):
     if style == "a":
         bg, stroke, wheel = "#EFE6D2", "#4A4436", "#FFFDF6"
         fillop = 0.16
+    elif style == "c":
+        bg, stroke, wheel = "#F3EFE3", "#2C2E2F", "#FAF7EE"
+        fillop = 0.13
     else:
         bg, stroke, wheel = "#0E1420", color, "#0B0F16"
         fillop = 0.20
@@ -742,10 +954,10 @@ class Journal:
         if st["img"] and B.art_exists(st["img"]):
             o.append(f'<image x="{px+10}" y="{py+10}" width="{pw-20}" height="{ph-10}" '
                      f'preserveAspectRatio="xMidYMid slice" clip-path="url(#{cid})" '
-                     f'href="{img_b64(st["img"], "a")}"/>')
+                     f'href="{img_b64(st["img"], self.key)}"/>')
         else:
             o.append(f'<g clip-path="url(#{cid})">'
-                     f'{placeholder_svg("a", st.get("ph"), px+10, py+10, pw-20, ph-10, col)}</g>')
+                     f'{placeholder_svg(self.key, st.get("ph"), px+10, py+10, pw-20, ph-10, col)}</g>')
         o.append(f'<text x="{px+pw/2:.0f}" y="{py+ph+18}" font-family="{FONT_K}" font-size="14" '
                  f'fill="{self.ink2}" text-anchor="middle">{esc(st["title"])}</text>')
         # 时间章（固定角度与位置，保持各卡片对齐）
@@ -1443,6 +1655,565 @@ class Marker:
 
 
 
+# ================================================================= 风格 C 宋代水墨
+FONT_S = "'SimSun','Songti SC','STSong','Noto Serif CJK SC','宋体',serif"
+FONT_SB = "'FangSong','STFangsong','仿宋','SimSun','Songti SC','宋体',serif"
+
+
+class InkSong(Journal):
+    """宋代水墨长图：宣纸留白、墨分五色、朱印题跋；场景图水墨化，全部中文以后嵌真 SVG 文本呈现。"""
+    key = "c"
+    tone = INK_TONE
+    paper = "#F5EFDD"
+    panel = "#FCF8EC"
+    ink = "#1B2F2C"
+    ink2 = "#4A635C"
+    accent = ["#1F6E8C", "#2F8B6E", "#C4342A", "#C79948", "#B57642"]
+    days = ["#1F6E8C", "#C4342A", "#2F8B6E"]
+    fk = FONT_S
+    fb = FONT_SB
+    seal = "#C4342A"
+
+    def defs(self):
+        return """
+<defs>
+  <filter id="pen" x="-4%" y="-4%" width="108%" height="108%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="2" seed="5" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="1.0" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="pen2" x="-3%" y="-3%" width="106%" height="106%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="13" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="0.7" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <pattern id="fibers" width="140" height="140" patternUnits="userSpaceOnUse">
+    <path d="M 8 18 l 26 1 M 74 34 l 31 -1 M 22 69 l 18 1 M 96 88 l 28 1 M 40 118 l 34 -1 M 112 12 l 16 1"
+          fill="none" stroke="#BFA274" stroke-width="0.5" opacity="0.24"/>
+    <circle cx="54" cy="46" r="0.7" fill="#BFA274" opacity="0.22"/>
+    <circle cx="118" cy="64" r="0.6" fill="#BFA274" opacity="0.20"/>
+    <circle cx="16" cy="102" r="0.7" fill="#BFA274" opacity="0.18"/>
+  </pattern>
+  <filter id="sh" x="-15%" y="-15%" width="130%" height="130%">
+    <feDropShadow dx="2" dy="3" stdDeviation="2.2" flood-color="#24413C" flood-opacity="0.09"/>
+  </filter>
+  <filter id="shs" x="-15%" y="-15%" width="130%" height="130%">
+    <feDropShadow dx="1" dy="1.5" stdDeviation="1.2" flood-color="#24413C" flood-opacity="0.08"/>
+  </filter>
+  <pattern id="grid" width="120" height="120" patternUnits="userSpaceOnUse">
+    <path d="M 0 0 L 0 120 M 0 0 L 120 0" fill="none" stroke="#CBB98B" stroke-width="0.7" opacity="0.32"/>
+  </pattern>
+  <pattern id="tape" width="80" height="24" patternUnits="userSpaceOnUse">
+    <path d="M 0 12 Q 20 10 40 12 T 80 12" fill="none" stroke="#C79948" stroke-width="0.6" opacity="0.35"/>
+  </pattern>
+  <marker id="ah" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="8" markerHeight="8" orient="auto">
+    <path d="M 1 1 L 10 6 L 1 11 Z" fill="#2A6E82"/>
+  </marker>
+</defs>"""
+
+    # ---------------------------------------------------------- 水墨装饰件
+    def tape(self, x, y, w, h, color, rot, op=0.62, seed=1):
+        """复古胶带改为淡墨压角细线，保留调用接口。"""
+        return (f'<path d="M {x:.0f} {y+h/2:.0f} Q {x+w*0.5:.0f} {y+h/2-3:.0f} '
+                f'{x+w:.0f} {y+h/2:.0f}" fill="none" stroke="#4AA483" '
+                f'stroke-width="1.1" opacity="0.45" filter="url(#pen2)"/>')
+
+    def highlighter(self, x, y, w, color, h=15, seed=3):
+        """荧光笔改为淡墨扫笔，保留留白。"""
+        rnd = random.Random(seed)
+        d = (f"M {x:.0f} {y+h*0.6:.0f} Q {x+w*0.32:.0f} {y+h*0.6+rnd.uniform(-2,2):.1f} "
+             f"{x+w*0.62:.0f} {y+h*0.6+rnd.uniform(-1.5,1.5):.1f} "
+             f"T {x+w:.0f} {y+h*0.6+rnd.uniform(-1.5,1.5):.1f}")
+        return (f'<path d="{d}" fill="none" stroke="#D2A044" stroke-width="{max(5, h*0.55):.1f}" '
+                f'stroke-linecap="round" opacity="0.38" filter="url(#pen2)"/>')
+
+    def stamp(self, cx, cy, r, lines, color, rot=-9):
+        """朱文方印，文字后嵌为真 SVG 文本。"""
+        s = r * 1.72
+        x, y = cx - s / 2, cy - s / 2
+        o = [f'<g transform="rotate({rot} {cx:.0f} {cy:.0f})">',
+             f'<rect x="{x:.1f}" y="{y:.1f}" width="{s:.1f}" height="{s:.1f}" rx="2" '
+             f'fill="#FCF8EC" fill-opacity="0.75" stroke="{self.seal}" '
+             f'stroke-width="2.6" opacity="0.88" filter="url(#pen2)"/>',
+             f'<rect x="{x+4:.1f}" y="{y+4:.1f}" width="{s-8:.1f}" height="{s-8:.1f}" rx="1" '
+             f'fill="none" stroke="{self.seal}" stroke-width="0.8" opacity="0.55"/>']
+        n = len(lines)
+        for i, (txt, fs) in enumerate(lines):
+            yy = cy - (n - 1) * fs * 0.62 + i * fs * 1.24 + fs * 0.30
+            o.append(f'<text x="{cx:.0f}" y="{yy:.0f}" font-family="{self.fk}" font-size="{fs}" '
+                     f'fill="{self.seal}" text-anchor="middle" font-weight="700" opacity="0.92">'
+                     f'{esc(txt)}</text>')
+        o.append('</g>')
+        return "".join(o)
+
+    def chip(self, x, y, text, color, fs=14):
+        w = sum(wid(c, fs) for c in text) + 18
+        h = fs + 12
+        ink = color if color in (self.seal,) else "#24413C"
+        o = [f'<rect x="{x:.0f}" y="{y:.0f}" width="{w:.0f}" height="{h:.0f}" rx="3" '
+             f'fill="#EFE5C8" stroke="{ink}" stroke-width="1.1" filter="url(#pen2)"/>',
+             f'<text x="{x+w/2:.0f}" y="{y+h/2+fs*0.36:.0f}" font-family="{self.fk}" '
+             f'font-size="{fs}" fill="{ink}" text-anchor="middle" font-weight="700">'
+             f'{esc(text)}</text>']
+        return "".join(o), w, h
+
+    def _mountains(self, off, ph):
+        """远山淡墨与留白，按页切片定位，避免重复堆墨。"""
+        o = []
+        for by in (240, 1680, 3120, 4560, 6000):
+            if not (off - 420 <= by <= off + ph + 120):
+                continue
+            yy = by
+            o.append(f'<path d="M -20 {yy+120:.0f} Q 160 {yy+18:.0f} 330 {yy+76:.0f} '
+                     f'T 720 {yy+42:.0f} T 1160 {yy+104:.0f} L 1160 {yy+180:.0f} L -20 {yy+180:.0f} Z" '
+                     f'fill="#3C9676" opacity="0.045"/>')
+            o.append(f'<path d="M -20 {yy+128:.0f} Q 220 {yy+56:.0f} 480 {yy+104:.0f} '
+                     f'T 1160 {yy+88:.0f}" fill="none" stroke="#B57642" '
+                     f'stroke-width="1.2" opacity="0.22" filter="url(#pen2)"/>')
+        return "".join(o)
+
+    def paper_bg(self, h):
+        o = [f'<rect width="{W}" height="{h}" fill="{self.paper}"/>',
+             f'<rect width="{W}" height="{h}" fill="url(#grid)" opacity="0.38"/>',
+             f'<rect width="{W}" height="{h}" fill="url(#fibers)" opacity="0.65"/>']
+        o.append(self._mountains(0, h))
+        o.append(f'<path d="M 34 0 L 34 {h}" stroke="#D8C89A" stroke-width="0.9" opacity="0.45"/>')
+        o.append(f'<path d="M {W-34} 0 L {W-34} {h}" stroke="#D8C89A" stroke-width="0.9" opacity="0.45"/>')
+        return "".join(o)
+
+    def paper_bg_slice(self, off, ph, total):
+        o = [f'<rect x="0" y="{off}" width="{W}" height="{ph}" fill="{self.paper}"/>',
+             f'<rect x="0" y="{off}" width="{W}" height="{ph}" fill="url(#grid)" opacity="0.38"/>',
+             f'<rect x="0" y="{off}" width="{W}" height="{ph}" fill="url(#fibers)" opacity="0.65"/>']
+        o.append(self._mountains(off, ph))
+        o.append(f'<path d="M 34 {off} L 34 {off+ph}" stroke="#D8C89A" stroke-width="0.9" opacity="0.45"/>')
+        o.append(f'<path d="M {W-34} {off} L {W-34} {off+ph}" stroke="#D8C89A" stroke-width="0.9" opacity="0.45"/>')
+        return "".join(o)
+
+    # ---------------------------------------------------------- 封面
+    def cover(self, y0):
+        o = [f'<g transform="translate(0 {y0})">']
+        o.append(f'<g filter="url(#sh)">'
+                 f'{wrect(MAP_X, 0, W - 120, 208, self.panel, "#C79948", 1.6, 4, seed=13)}</g>')
+        o.append(corner_marks(MAP_X, 0, W - 120, 208, "#3C9676", seed=13, dark=False, op=0.42))
+        o.append(f'<path d="M {W-M-430} 190 Q {W-M-350} 92 {W-M-280} 148 '
+                 f'T {W-M-140} 118 L {W-M-60} 190 Z" fill="#3C9676" opacity="0.08"/>')
+        o.append(f'<path d="M {W-M-430} 190 Q {W-M-350} 92 {W-M-280} 148 '
+                 f'T {W-M-140} 118" fill="none" stroke="#3C9676" stroke-width="1.3" opacity="0.38"/>')
+        o.append(f'<text x="{MAP_X+36}" y="70" font-family="{self.fk}" font-size="52" '
+                 f'fill="{self.ink}" font-weight="700">南京元旦 3 天 2 晚</text>')
+        o.append(self.highlighter(MAP_X + 34, 72, 396, "#D2A044", 12, seed=9))
+        o.append(f'<text x="{MAP_X+38}" y="112" font-family="{self.fk}" font-size="26" '
+                 f'fill="#2A6E82" font-weight="700">手绘自驾手账 · 看景点 记路线</text>')
+        o.append(f'<text x="{MAP_X+40}" y="146" font-family="{self.fb}" font-size="15" '
+                 f'fill="{self.ink2}">2027 年 1 月 1 日至 3 日 · 上海松江往返南京 · 外公外婆、父母、3 岁男宝</text>')
+        o.append(f'<text x="{MAP_X+40}" y="172" font-family="{self.fb}" font-size="14.5" '
+                 f'fill="{self.ink2}">住南京滨江雅高瑞享酒店 2 间 2 晚 · 全程约 770 公里 · 含动物毛发过敏专项动线</text>')
+        for i, txt in enumerate(["自驾", "3 天 2 晚", "全家老小"]):
+            bx = W - M - 356 + i * 92
+            o.append(f'<rect x="{bx}" y="120" width="84" height="52" rx="2" '
+                     f'fill="#EFE5C8" stroke="{self.days[min(i,2)]}" stroke-width="1.2"/>')
+            o.append(f'<text x="{bx+42}" y="152" font-family="{self.fk}" font-size="18" '
+                     f'fill="{self.days[min(i,2)]}" text-anchor="middle" font-weight="700">{esc(txt)}</text>')
+        o.append(self.stamp(W - M - 92, 54, 48, [("元旦", 21), ("2027", 18), ("1.1-1.3", 14)],
+                            self.seal, rot=-6))
+        o.append('</g>')
+        return "".join(o), 208 + 20
+
+    # ---------------------------------------------------------- 时间轴
+    def timeline(self):
+        o = [f'<g filter="url(#sh)">'
+             f'{wrect(TL_X, TL_Y, TL_W, TL_H, self.panel, "#C79948", 1.5, 4, seed=55)}</g>']
+        o.append(corner_marks(TL_X, TL_Y, TL_W, TL_H, "#C79948", seed=55, op=0.35))
+        o.append(squiggle(TL_X + 24, TL_Y + 62, TL_X + 206, TL_Y + 62, "#2A6E82", 1.6,
+                          seed=58, op=0.55))
+        o.append(f'<text x="{TL_X+26}" y="{TL_Y+52}" font-family="{self.fk}" font-size="24" '
+                 f'fill="{self.ink}" font-weight="700">三日手账时间轴</text>')
+        o.append(f'<text x="{TL_X+232}" y="{TL_Y+52}" font-family="{self.fb}" font-size="14" '
+                 f'fill="{self.ink2}">每格为一段行程，纸条下方为起始时间（24 小时制），纸条之间箭头为转场车程</text>')
+        gx, gw = TL_X + 152, TL_W - 194
+        for i, (dn, col, dname, segs) in enumerate(TL_DAYS):
+            dc = self.days[min(i, len(self.days) - 1)]
+            ry = TL_Y + 96 + i * 76
+            o.append(f'<g transform="translate(0 {ry})">')
+            o.append(f'<rect x="{TL_X+22}" y="-12" width="84" height="46" rx="2" '
+                     f'fill="{dc}" stroke="{dc}" stroke-width="1.2"/>')
+            o.append(f'<text x="{TL_X+64}" y="18" font-family="{FONT_M}" font-size="18" '
+                     f'fill="#FCF8EC" text-anchor="middle" font-weight="700">D{dn}</text>')
+            o.append(f'<circle cx="{TL_X+64}" cy="-13" r="5.5" fill="{self.seal}" '
+                     f'stroke="#FCF8EC" stroke-width="1.2"/>')
+            _dp = dname.split(" · ", 1)
+            _d1 = _dp[0]
+            _d2 = _dp[1] if len(_dp) > 1 else ""
+            o.append(f'<text x="{TL_X+18}" y="50" font-family="{self.fb}" font-size="10.5" '
+                     f'fill="{self.ink2}">{esc(_d1)}</text>')
+            if _d2:
+                o.append(f'<text x="{TL_X+18}" y="63" font-family="{self.fb}" font-size="10.5" '
+                         f'fill="{self.ink2}">{esc(_d2)}</text>')
+            nseg = len(segs)
+            slot = gw / nseg
+            gap = 14
+            curx = gx
+            for j, seg in enumerate(segs):
+                a, b, name, sub = seg[:4]
+                mode = seg[4] if len(seg) > 4 else "car"
+                bw = slot - gap
+                x1, x2 = curx, curx + bw
+                cx = (x1 + x2) / 2
+                fsz, subt = fit_block(x1, x2, name, sub)
+                o.append(f'<rect x="{x1:.1f}" y="0" width="{bw:.1f}" height="40" rx="2" '
+                         f'fill="{dc}" stroke="{dc}" stroke-width="1"/>')
+                o.append(f'<text x="{x1+4:.1f}" y="54" font-family="{FONT_M}" font-size="11" '
+                         f'fill="{dc}" font-weight="700">{B.hhmm(a)}</text>')
+                o.append(f'<text x="{cx:.1f}" y="{19 if subt else 26}" font-family="{self.fk}" '
+                         f'font-size="{fsz:.1f}" fill="#FCF8EC" text-anchor="middle" '
+                         f'font-weight="700">{esc(name)}</text>')
+                if subt:
+                    o.append(f'<text x="{cx:.1f}" y="34" font-family="{self.fb}" '
+                             f'font-size="11.5" fill="#FCF8EC" text-anchor="middle" '
+                             f'opacity="0.92">{esc(subt)}</text>')
+                if j < nseg - 1:
+                    nx1 = x2 + gap
+                    mc = B.mode_color(mode, dark=False)
+                    o.append(f'<path d="M {x2:.1f} 20 L {nx1:.1f} 20" stroke="{mc}" '
+                             f'stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ah)"/>')
+                    if mode in B.MODES and gap >= 18:
+                        mx = (x2 + nx1) / 2
+                        o.append(f'<circle cx="{mx:.1f}" cy="20" r="8" fill="#FCF8EC" '
+                                 f'stroke="{mc}" stroke-width="1"/>')
+                        o.append(B.mode_icon(mode, mx, 20, 12, mc, False))
+                curx = nx1 if j < nseg - 1 else x2
+            o.append('</g>')
+            used = []
+            for seg in segs:
+                mm = seg[4] if len(seg) > 4 else "car"
+                if mm in B.MODES and mm not in used:
+                    used.append(mm)
+            if used:
+                lx = TL_X + 24
+                ly = TL_Y + TL_H - 13
+                o.append(f'<text x="{lx}" y="{ly}" font-family="{self.fb}" font-size="12" '
+                         f'fill="{self.ink2}">交通方式</text>')
+                lx += 76
+                for mm in used:
+                    mc = B.mode_color(mm, dark=False)
+                    o.append(B.mode_icon(mm, lx + 9, ly - 5, 13, mc, False))
+                    o.append(f'<text x="{lx+20}" y="{ly}" font-family="{self.fb}" font-size="12" '
+                             f'fill="{self.ink2}">{esc(B.mode_name(mm))}</text>')
+                    lx += 20 + len(B.mode_name(mm)) * 13 + 14
+        return "".join(o)
+
+    # ---------------------------------------------------------- 路线地图
+    def map(self):
+        o = []
+        ox, oy = MAP_X, MAP_Y
+        o.append(f'<g filter="url(#sh)">'
+                 f'{wrect(MAP_X, MAP_Y, MAP_W, MAP_H, "#FBF5E4", "#C79948", 1.6, 4, seed=77)}</g>')
+        o.append(corner_marks(MAP_X, MAP_Y, MAP_W, MAP_H, "#C79948", seed=77, op=0.35))
+        o.append(f'<path d="M {ox+20} {oy+140} Q {ox+120} {oy+46} {ox+230} {oy+112} '
+                 f'T {ox+430} {oy+96} L {ox+430} {oy+160} L {ox+20} {oy+160} Z" '
+                 f'fill="#3C9676" opacity="0.06"/>')
+        o.append(f'<path d="M {ox+20} {oy+140} Q {ox+120} {oy+46} {ox+230} {oy+112} '
+                 f'T {ox+430} {oy+96}" fill="none" stroke="#B57642" stroke-width="1.2" opacity="0.4"/>')
+        for k, (sw, op) in enumerate([(12, 0.07), (6, 0.10), (2.2, 0.28)]):
+            o.append(squiggle(ox + 118, oy + 20, ox + 470, oy + 470, "#3C8FA0", sw,
+                              seed=200 + k, op=op))
+            o.append(squiggle(ox + 470, oy + 470, ox + 596, oy + 700, "#3C8FA0", sw,
+                              seed=210 + k, op=op))
+        o.append(f'<text x="{ox+252}" y="{oy+498}" font-family="{self.fk}" font-size="19" '
+                 f'fill="#2E7C8E" transform="rotate(58 {ox+252} {oy+498})">长江</text>')
+        o.append(f'<path d="M {ox+566} {oy+212} q 32 -17 64 -4 q 26 12 8 30 q -32 21 -74 6 '
+                 f'q -17 -17 2 -32 z" fill="#DFEFE9" stroke="#3C8FA0" stroke-width="1.4"/>')
+        o.append(f'<path d="M {ox+752} {oy+206} q 22 -44 48 -12 q 24 24 -6 38 '
+                 f'q -36 16 -44 -26 z" fill="#C7E2DA" stroke="#4AA483" stroke-width="1.3"/>')
+        o.append(f'<text x="{ox+820}" y="{oy+172}" font-family="{self.fk}" font-size="12.5" '
+                 f'fill="#2E7C8E">紫金山</text>')
+        sx, sy, sw_, sh_ = ox + 930, oy + 22, 178, 112
+        o.append(f'<g filter="url(#shs)">'
+                 f'<rect x="{sx}" y="{sy}" width="{sw_}" height="{sh_}" fill="#FCF8EC" '
+                 f'stroke="#B57642" stroke-width="1.3"/>'
+                 f'<text x="{sx+sw_/2:.0f}" y="{sy+52}" font-family="{self.fk}" font-size="17" '
+                 f'fill="{self.ink}" text-anchor="middle" font-weight="700">上海松江</text>'
+                 f'<path d="M {sx+sw_/2:.0f} {sy+62} L {sx+sw_/2:.0f} {sy+92}" stroke="{self.seal}" '
+                 f'stroke-width="1.8" marker-end="url(#ah)"/>'
+                 f'<text x="{sx+sw_/2:.0f}" y="{sy+102}" font-family="{self.fb}" font-size="11" '
+                 f'fill="{self.ink2}" text-anchor="middle">出发地 · 沿高速西南行</text></g>')
+        pos = {n[0]: (n[1], n[2]) for n in MAP_NODES}
+        for route in MAP_ROUTES:
+            a, b, col, lab, t, off = route[:6]
+            mode = route[6] if len(route) > 6 else "car"
+            x1, y1 = pos[a]
+            x2, y2 = pos[b]
+            dash = B.MODE_DASH.get(mode, "11 8")
+            if mode == "flight":
+                pts = B.arc_points(x1, y1, x2, y2, lift=54)
+                segs_path = " L ".join("%.1f %.1f" % p for p in pts)
+                lx, ly = pts[len(pts)//2][0], pts[len(pts)//2][1] + off
+            else:
+                segs_path = "%.1f %.1f L %.1f %.1f" % (x1, y1, x2, y2)
+                lx, ly = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + off
+            rc = "#2A6E82"
+            o.append(f'<path d="M {segs_path}" fill="none" stroke="{rc}" stroke-width="2.6" '
+                     f'stroke-linecap="round" stroke-dasharray="{dash}" filter="url(#pen2)"/>')
+            dx, dy = x2 - x1, y2 - y1
+            L = math.hypot(dx, dy) or 1
+            ux, uy = dx / L, dy / L
+            ex, ey = x2 - ux * 20, y2 - uy * 20
+            o.append(f'<path d="M {ex-uy*6:.1f} {ey+ux*6:.1f} L {x2-ux*3:.1f} {y2-uy*3:.1f} '
+                     f'L {ex+uy*6:.1f} {ey-ux*6:.1f}" fill="none" stroke="{rc}" stroke-width="2.6" '
+                     f'stroke-linecap="round" stroke-linejoin="round"/>')
+            lw = sum(wid(c, 13.5) for c in lab) + 18
+            o.append(f'<rect x="{lx-lw/2:.0f}" y="{ly-12:.0f}" width="{lw:.0f}" height="24" rx="2" '
+                     f'fill="#FCF8EC" stroke="#B57642" stroke-width="1"/>')
+            o.append(f'<text x="{lx:.0f}" y="{ly+5:.0f}" font-family="{self.fb}" font-size="13.5" '
+                     f'fill="{self.ink}" text-anchor="middle" font-weight="700">{esc(lab)}</text>')
+        for num, x, y, name, col in MAP_NODES:
+            if num == 1:
+                continue
+            nc = self.seal if num in (2, 6) else "#1B2F2C"
+            o.append(f'<circle cx="{x}" cy="{y}" r="18" fill="{nc}" stroke="#FCF8EC" '
+                     f'stroke-width="2.6"/>')
+            o.append(f'<text x="{x}" y="{y+7}" font-family="{FONT_M}" font-size="16" '
+                     f'fill="#FCF8EC" text-anchor="middle" font-weight="700">{num}</text>')
+            anchor, tx, ty = "middle", x, y + 37
+            if x > 720:
+                anchor, tx = "end", x - 22
+            elif x < 400:
+                anchor, tx = "start", x + 22
+            if num == 5:
+                anchor, tx, ty = "start", x + 22, y + 6
+            elif num == 8:
+                anchor, tx, ty = "start", x + 22, y - 22
+            elif y < 110:
+                ty = y - 24
+            o.append(f'<text x="{tx}" y="{ty}" font-family="{self.fk}" font-size="16" '
+                     f'fill="{self.ink}" text-anchor="{anchor}" font-weight="700">{esc(name)}</text>')
+        lx, ly = MAP_X + 22, MAP_Y + MAP_H - 92
+        o.append(f'<rect x="{lx-12}" y="{ly-28}" width="340" height="84" rx="2" '
+                 f'fill="#FCF8EC" stroke="#C79948" stroke-width="1.2"/>')
+        for i, t in enumerate(["Day 1 抵达夜游", "Day 2 淘石放电", "Day 3 室内湖景"]):
+            o.append(squiggle(lx, ly + i * 22, lx + 30, ly + i * 22, self.days[i], 2.8,
+                              seed=70 + i))
+            o.append(f'<text x="{lx+40}" y="{ly+i*22+6}" font-family="{self.fb}" font-size="14" '
+                     f'fill="{self.ink}">{esc(t)}</text>')
+        o.append(f'<text x="{lx}" y="{ly+72}" font-family="{self.fb}" font-size="12" '
+                 f'fill="{self.ink2}">示意图，非等比地理图，仅示点位与先后</text>')
+        nx, ny = MAP_X + MAP_W - 96, MAP_Y + MAP_H - 96
+        o.append(f'<circle cx="{nx}" cy="{ny}" r="53" fill="none" stroke="#B57642" '
+                 f'stroke-width="1" stroke-dasharray="3 5" opacity="0.7"/>')
+        o.append(f'<circle cx="{nx}" cy="{ny}" r="46" fill="#FCF8EC" fill-opacity="0.92" '
+                 f'stroke="#4AA483" stroke-width="1.3"/>')
+        o.append(f'<circle cx="{nx}" cy="{ny}" r="4" fill="{self.ink}"/>')
+        o.append(f'<path d="M {nx} {ny-40} L {nx+7} {ny-8} L {nx} {ny-14} L {nx-7} {ny-8} Z" '
+                 f'fill="{self.seal}"/>')
+        o.append(f'<path d="M {nx} {ny+40} L {nx+7} {ny+8} L {nx} {ny+14} L {nx-7} {ny+8} Z" '
+                 f'fill="#2E7C8E"/>')
+        o.append(f'<path d="M {nx-40} {ny} L {nx-8} {ny+7} L {nx-14} {ny} L {nx-8} {ny-7} Z" '
+                 f'fill="#2E7C8E"/>')
+        o.append(f'<path d="M {nx+40} {ny} L {nx+8} {ny+7} L {nx+14} {ny} L {nx+8} {ny-7} Z" '
+                 f'fill="#2E7C8E"/>')
+        for dx, dy, t in ((0, -50, "北"), (0, 66, "南"), (-58, 6, "西"), (58, 6, "东")):
+            o.append(f'<text x="{nx+dx}" y="{ny+dy}" font-family="{self.fk}" font-size="16" '
+                     f'fill="{self.ink}" text-anchor="middle" font-weight="700">{t}</text>')
+        return "".join(o)
+
+    # ---------------------------------------------------------- 景点卡片
+    def card(self, st, idx):
+        col = self.days[idx % len(self.days)]
+        rows, al, etq, h = self.card_layout(st)
+        o = [f'<g transform="translate(0 0)"><g>']
+        o.append(f'<g filter="url(#sh)">'
+                 f'{wrect(CARD_X, 0, CARD_W, h, self.panel, "#C79948", 1.4, 3, seed=idx*7+3)}</g>')
+        o.append(corner_marks(CARD_X, 0, CARD_W, h, "#C79948", seed=idx*7+3, op=0.30))
+        px, py, pw, ph = CARD_X + 22, 20, IMG_W, 252
+        o.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph+30}" rx="2" '
+                 f'fill="#FCF8EC" stroke="#D8C89A" stroke-width="1"/>')
+        cid = f"ik{idx}"
+        o.append(f'<clipPath id="{cid}"><rect x="{px+10}" y="{py+10}" width="{pw-20}" '
+                 f'height="{ph-10}" rx="2"/></clipPath>')
+        if st["img"] and B.art_exists(st["img"]):
+            o.append(f'<image x="{px+10}" y="{py+10}" width="{pw-20}" height="{ph-10}" '
+                     f'preserveAspectRatio="xMidYMid slice" clip-path="url(#{cid})" '
+                     f'href="{img_b64(st["img"], self.key)}"/>')
+        else:
+            o.append(f'<g clip-path="url(#{cid})">'
+                     f'{placeholder_svg(self.key, st.get("ph"), px+10, py+10, pw-20, ph-10, col)}</g>')
+        o.append(f'<text x="{px+pw/2:.0f}" y="{py+ph+18}" font-family="{self.fk}" font-size="14" '
+                 f'fill="{self.ink2}" text-anchor="middle">{esc(st["title"])}</text>')
+        o.append(self.stamp(px + 58, py + 52, 34, [(st["time"], 14)], self.seal, rot=-6))
+        ty = 44
+        tw = sum(wid(c, 27) for c in st["title"])
+        o.append(self.highlighter(TXT_X - 4, ty + 2, min(360, tw + 12), "#D2A044", 13, seed=idx))
+        o.append(f'<text x="{TXT_X}" y="{ty}" font-family="{self.fk}" font-size="27" '
+                 f'fill="{self.ink}" font-weight="700">{esc(st["title"])}</text>')
+        if st.get("tag"):
+            chip, cw, ch = self.chip(TXT_X + tw + 34, ty - 26, st["tag"], col, 14)
+            o.append(chip)
+        o.append(f'<text x="{TXT_X}" y="{ty+26}" font-family="{self.fb}" font-size="13.5" '
+                 f'fill="{self.ink2}">{esc(st["sub"])}</text>')
+        y = ty + 46
+        strip, strip_h = icon_strip(st.get("icons"), TXT_X, y, TXT_W, col, dark=False)
+        o.append(_inkify(strip))
+        y += strip_h + 4
+        for lb, lines, rh in rows:
+            o.append(_inkify(ICON.icon(icon_for_label(lb), TXT_X + 12, y + 10, 20, col, filt="pen2")))
+            chip, cw, ch = self.chip(TXT_X + 28, y - 4, lb, col, 14)
+            o.append(chip)
+            for i, ln in enumerate(lines):
+                o.append(f'<text x="{TXT_X+cw+40}" y="{y+13+i*20}" font-family="{self.fb}" '
+                         f'font-size="14.5" fill="{self.ink}">{esc(ln)}</text>')
+            y += rh
+        ab, ah = reminder_box(y, "! 过敏提醒", al, dark=False, kind="allergy")
+        o.append(_inkify(ab))
+        y += ah + 10
+        if etq:
+            eb, _ = reminder_box(y, "场所礼仪 · 衣着与红线", etq, dark=False, kind="etiquette")
+            o.append(_inkify(eb))
+        o.append('</g></g>')
+        return "".join(o), h
+
+    # ---------------------------------------------------------- 清单与信源
+    def tips(self, y0):
+        left = [
+            "酒店停车是否免费，电话 +86 25 5281 1888",
+            "酒店要求无烟无宠房型，撤走房内毛绒玩具",
+            "雨花石公园元旦营业时间与停车，025-57580009",
+            "3 岁儿童安全座椅",
+            "银杏湖公众号订票，1 月 1 日开园时间看公告",
+            "给孩子备雪地鞋与厚手套，冰雪世界必须穿鞋套",
+            "科技馆带全员身份证或公众号二维码，025-58076111",
+        ]
+        right = [
+            "12 月 26 日 18:00 预约南博 1 月 3 日上午场",
+            "向儿科医生确认抗组胺药剂量并带足三天量",
+            "备齐无香湿巾、生理盐水洗鼻、儿童口罩、替换衣物",
+            "打印 3 份过敏史提示卡，同行长辈各带一份",
+            "急诊：南京市儿童医院广州路院区 025-83117500",
+            "ETC 正常，导航设为避开拥堵",
+            "南博与科技馆周一二闭馆，核对每日开放安排",
+        ]
+        n = max(len(left), len(right))
+        body_top = 66
+        rowh = 27
+        ph = body_top + n * rowh + 30
+        o = [f'<g transform="translate(0 {y0})">',
+             f'<g filter="url(#sh)">{wrect(CARD_X, 0, CARD_W, ph, self.panel, "#C79948", 1.4, 3, seed=181)}</g>',
+             corner_marks(CARD_X, 0, CARD_W, ph, "#C79948", seed=181, op=0.3),
+             self.highlighter(MAP_X - 2, 14, 214, "#D2A044", 14, seed=181),
+             f'<text x="{MAP_X}" y="36" font-family="{self.fk}" font-size="26" fill="{self.ink}" '
+             f'font-weight="700">出发前确认清单</text>']
+        for i, col in enumerate([left, right]):
+            x = MAP_X + 8 + i * ((W - 120) / 2)
+            hd = "必办" if i == 0 else "复核"
+            chip, cw, ch = self.chip(x, 46, hd, self.days[i], 15)
+            o.append(chip)
+            for j, t in enumerate(col):
+                yy = body_top + 8 + j * rowh
+                o.append(f'<g transform="translate({x} {yy})">'
+                         f'<rect x="2" y="2" width="16" height="16" rx="1" fill="none" '
+                         f'stroke="{self.days[i]}" stroke-width="1.5"/>'
+                         f'<text x="30" y="16" font-family="{self.fb}" font-size="15" '
+                         f'fill="{self.ink}">{esc(t)}</text></g>')
+        o.append('</g>')
+        return "".join(o), ph
+
+    def footer(self, y0):
+        colw = (W - 120) / 2 - 14
+        half = (len(SOURCES) + 1) // 2
+        note = ("平台报价与游客反馈均为参考，以现场公示、电话确认和实时导航为准。"
+                "用药剂量须由医生按孩子体重确定。生成日期 2026 年 12 月 15 日。")
+        col_end = []
+        for ci in range(2):
+            sub = SOURCES[ci * half:(ci + 1) * half]
+            yy = 70
+            for (n, t, u, d) in sub:
+                yy += 18 + len(wrap(d, colw - 30, 13)) * 16 + 10
+            col_end.append(yy)
+        sep = max(col_end) + 10
+        nlines = wrap(note, W - 190, 13)
+        boxh = 44 + len(nlines) * 20
+        ph = sep + 18 + boxh + 28
+        o = [f'<g transform="translate(0 {y0})">',
+             f'<g filter="url(#sh)">{wrect(CARD_X, 0, CARD_W, ph, self.panel, "#C79948", 1.4, 3, seed=191)}</g>',
+             corner_marks(CARD_X, 0, CARD_W, ph, "#C79948", seed=191, op=0.3),
+             self.highlighter(MAP_X - 2, 14, 158, "#D2A044", 14, seed=191),
+             f'<text x="{MAP_X}" y="36" font-family="{self.fk}" font-size="26" fill="{self.ink}" '
+             f'font-weight="700">信息来源</text>']
+        for ci in range(2):
+            sub = SOURCES[ci * half:(ci + 1) * half]
+            x = MAP_X + 6 + ci * ((W - 120) / 2)
+            yy = 70
+            for (n, t, u, d) in sub:
+                o.append(f'<circle cx="{x+7}" cy="{yy-4}" r="4" fill="{self.days[ci]}"/>')
+                o.append(f'<text x="{x+20}" y="{yy}" font-family="{self.fb}" font-size="13.5" '
+                         f'fill="{self.ink}"><tspan font-weight="800">{n}</tspan> {esc(t)}</text>')
+                for li, ln in enumerate(wrap(d, colw - 30, 13)):
+                    o.append(f'<text x="{x+20}" y="{yy+18+li*16}" font-family="{self.fb}" '
+                             f'font-size="13" fill="{self.ink2}">{esc(ln)}</text>')
+                yy += 18 + len(wrap(d, colw - 30, 13)) * 16 + 10
+        o.append(f'<path d="M {MAP_X+6} {sep} L {MAP_X+W-120} {sep}" stroke="#D8C89A" stroke-width="1"/>')
+        o.append(f'<rect x="{MAP_X+6}" y="{sep+14}" width="{W-132}" height="{boxh}" rx="2" '
+                 f'fill="#EFE5C8" stroke="#D8C89A" stroke-width="1"/>')
+        o.append(f'<circle cx="{MAP_X+24}" cy="{sep+36}" r="9" fill="{self.seal}"/>')
+        o.append(f'<text x="{MAP_X+24}" y="{sep+40}" font-family="{self.fb}" font-size="12" '
+                 f'fill="#FCF8EC" text-anchor="middle" font-weight="700">!</text>')
+        for i, ln in enumerate(nlines):
+            o.append(f'<text x="{MAP_X+42}" y="{sep+40+i*20}" font-family="{self.fb}" font-size="13" '
+                     f'fill="{self.ink}">{esc(ln)}</text>')
+        o.append('</g>')
+        return "".join(o), ph
+
+    def page_svg(self, body, h):
+        return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" width="{W}" height="{h}">
+{self.defs()}
+{self.paper_bg(h)}
+{body}
+<text x="{M}" y="{h-18}" font-family="{self.fb}" font-size="13" fill="{self.ink2}">南京元旦手绘自驾手账 · 宋代水墨风</text>
+</svg>"""
+
+
+def set_ink_tone(tone="color"):
+    """切换宋代水墨风配色：color 青绿设色 / mono 纯墨素雅。"""
+    global INK_TONE, _INK_MONO_WRAPPED, _INK_ORIGINAL_METHODS
+    INK_TONE = "mono" if tone == "mono" else "color"
+    InkSong.tone = INK_TONE
+    if _INK_MONO_WRAPPED and INK_TONE == "color":
+        for name, fn in _INK_ORIGINAL_METHODS.items():
+            setattr(InkSong, name, fn)
+        _INK_MONO_WRAPPED = False
+    if INK_TONE == "mono":
+        InkSong.paper = "#F3EFE3"
+        InkSong.panel = "#F9F6ED"
+        InkSong.ink = "#242627"
+        InkSong.ink2 = "#666965"
+        InkSong.accent = ["#242627", "#4C504D", "#777B76", "#A63D2F", "#3F4A4C"]
+        InkSong.days = ["#242627", "#4C504D", "#777B76"]
+        InkSong.seal = "#A63D2F"
+        if not _INK_MONO_WRAPPED:
+            _INK_ORIGINAL_METHODS = {}
+            for name, fn in list(InkSong.__dict__.items()):
+                if name.startswith("__") or not callable(fn):
+                    continue
+                _INK_ORIGINAL_METHODS[name] = fn
+                def _wrap(f):
+                    def _w(self, *a, **kw):
+                        r = f(self, *a, **kw)
+                        if isinstance(r, str):
+                            return _mono_tone(r)
+                        if isinstance(r, tuple) and r and isinstance(r[0], str):
+                            return (_mono_tone(r[0]),) + r[1:]
+                        return r
+                    return _w
+                setattr(InkSong, name, _wrap(fn))
+            _INK_MONO_WRAPPED = True
+    else:
+        InkSong.paper = "#F5EFDD"
+        InkSong.panel = "#FCF8EC"
+        InkSong.ink = "#1B2F2C"
+        InkSong.ink2 = "#4A635C"
+        InkSong.accent = ["#1F6E8C", "#2F8B6E", "#C4342A", "#C79948", "#B57642"]
+        InkSong.days = ["#1F6E8C", "#C4342A", "#2F8B6E"]
+        InkSong.seal = "#C4342A"
+
+
 # ---------------------------------------------------------------- 打印版 PDF
 PAGE_H = 1654          # A4 高 @150dpi（宽 1240 对应 210mm）
 
@@ -1516,8 +2287,8 @@ def build_pdf(style, out_html):
              f'<rect x="0" y="{acc}" width="{W}" height="{PAGE_H}" fill="{style.paper}"/>',
              style.paper_bg_slice(acc, PAGE_H, total),
              "".join(items),
-             f'<text x="{M}" y="{acc+PAGE_H-18}" font-family="{FONT_B}" font-size="13" '
-             f'fill="{style.ink2}">第 {pi+1} 页 / 共 {len(pages)} 页</text>',
+             f'<text x="{M}" y="{acc+PAGE_H-18}" font-family="{getattr(style, "fb", FONT_B)}" '
+             f'font-size="13" fill="{style.ink2}">第 {pi+1} 页 / 共 {len(pages)} 页</text>',
              '</svg>']
         parts.append("".join(o))
     html = ('<!DOCTYPE html><html><head><meta charset="UTF-8"><style>'
@@ -1531,10 +2302,16 @@ def build_pdf(style, out_html):
 
 
 # ---------------------------------------------------------------- 交通面板
+def _panel_stroke(style):
+    if style.key == "c":
+        return "#9A9D95" if getattr(style, "tone", "color") == "mono" else "#C79948"
+    return "#2A3A52" if style.key == "b" else "#B9A57C"
+
+
 def panel_box(style):
-    """共用面板的手绘边框回调，大面板加四角笔触，小卡片只加铅笔复描。"""
+    """共用面板的边框回调，大面板加四角笔触，小卡片只加铅笔复描。"""
     dark = style.key == "b"
-    accent = "#38E1FF" if dark else "#B9A57C"
+    accent = "#38E1FF" if dark else ("#9A9D95" if style.key == "c" else "#B9A57C")
 
     def _box(x, y, w, h, f, s, sw=2, r=14, seed=None):
         sd = 157 if seed is None else seed
@@ -1557,27 +2334,30 @@ def transport_block(style):
     if not B.TRANSPORT:
         return "", 0
     dark = style.key == "b"
-    stroke = "#B9A57C" if not dark else "#2A3A52"
-    return B.transport_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+    stroke = _panel_stroke(style)
+    res = B.transport_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
                              sub=style.ink2, dark=dark, box=panel_box(style))
+    return (_inkify(res[0]), res[1]) if style.key == "c" else res
 
 
 def transit_block(style):
     if not B.TRANSIT:
         return "", 0
     dark = style.key == "b"
-    stroke = "#B9A57C" if not dark else "#2A3A52"
-    return B.transit_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+    stroke = _panel_stroke(style)
+    res = B.transit_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
                            sub=style.ink2, dark=dark, box=panel_box(style))
+    return (_inkify(res[0]), res[1]) if style.key == "c" else res
 
 
 def packing_block(style):
     if not B.PACKING:
         return "", 0
     dark = style.key == "b"
-    stroke = "#B9A57C" if not dark else "#2A3A52"
-    return B.packing_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+    stroke = _panel_stroke(style)
+    res = B.packing_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
                            sub=style.ink2, dark=dark, box=panel_box(style))
+    return (_inkify(res[0]), res[1]) if style.key == "c" else res
 
 
 # ---------------------------------------------------------------- 天气面板
@@ -1585,36 +2365,40 @@ def weather_block(style):
     if not B.WEATHER and not B.WEATHER_BACKUPS:
         return "", 0
     dark = style.key == "b"
-    stroke = "#B9A57C" if not dark else "#2A3A52"
-    return B.weather_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+    stroke = _panel_stroke(style)
+    res = B.weather_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
                            sub=style.ink2, dark=dark, box=panel_box(style))
+    return (_inkify(res[0]), res[1]) if style.key == "c" else res
 
 
 def ranking_block(style):
     if not B.RANKING:
         return "", 0
     dark = style.key == "b"
-    stroke = "#B9A57C" if not dark else "#2A3A52"
-    return B.ranking_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+    stroke = _panel_stroke(style)
+    res = B.ranking_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
                            sub=style.ink2, dark=dark, box=panel_box(style))
+    return (_inkify(res[0]), res[1]) if style.key == "c" else res
 
 
 def niche_block(style):
     if not B.NICHE_SPOTS:
         return "", 0
     dark = style.key == "b"
-    stroke = "#B9A57C" if not dark else "#2A3A52"
-    return B.niche_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+    stroke = _panel_stroke(style)
+    res = B.niche_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
                          sub=style.ink2, dark=dark, box=panel_box(style))
+    return (_inkify(res[0]), res[1]) if style.key == "c" else res
 
 
 def hotel_block(style):
     if not B.HOTELS:
         return "", 0
     dark = style.key == "b"
-    stroke = "#B9A57C" if not dark else "#2A3A52"
-    return B.hotel_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
+    stroke = _panel_stroke(style)
+    res = B.hotel_panel(0, fill=style.panel, stroke=stroke, ink=style.ink,
                          sub=style.ink2, dark=dark, box=panel_box(style))
+    return (_inkify(res[0]), res[1]) if style.key == "c" else res
 
 
 # ---------------------------------------------------------------- 组装
@@ -1660,21 +2444,30 @@ def build(style):
 STYLE_ALIASES = {
     "journal": ("a",),
     "复古手账版": ("a",),
+    "复古风": ("a",),
     "手账": ("a",),
-    "neon": ("b",),
-    "夜行霓虹版": ("b",),
-    "霓虹": ("b",),
+    "a": ("a",),
+    "ink": ("c",),
+    "song-ink": ("c",),
+    "宋代水墨风": ("c",),
+    "宋代水墨": ("c",),
+    "水墨风": ("c",),
+    "水墨": ("c",),
+    "c": ("c",),
 }
 
 
-def main(style="both"):
-    """style 取值 both / a / b / journal / neon。单套模式只渲染指定风格。"""
-    keys = ("a", "b")
+def main(style="both", tone="color"):
+    """style 取值 both / journal(a) / ink(c)；ink 下 tone 取 color(青绿设色) 或 mono(纯墨)。"""
+    set_ink_tone(tone)
+    if style in ("neon", "b", "夜行霓虹版", "霓虹"):
+        raise ValueError("夜行霓虹版已取消，请选用 journal（复古手账版）或 ink（宋代水墨风）")
+    keys = ("a", "c")
     if style and style != "both":
         keys = STYLE_ALIASES.get(style, (style,))
     jobs = [
         (Journal(), B.OUT_NAME + "-复古手账版-长图"),
-        (Marker(), B.OUT_NAME + "-夜行霓虹版-长图"),
+        (InkSong(), B.OUT_NAME + "-宋代水墨风-长图"),
     ]
     jobs = [(st, name) for st, name in jobs if st.key in keys]
     for st, name in jobs:
@@ -1691,6 +2484,7 @@ def main(style="both"):
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("--style", default="both", help="both / journal(a) / neon(b)")
+    ap.add_argument("--style", default="both", help="both / journal(a 复古手账版) / ink(c 宋代水墨风)")
+    ap.add_argument("--tone", default="color", help="水墨风配色：color(青绿设色) / mono(纯墨)")
     a = ap.parse_args()
-    main(a.style)
+    main(a.style, a.tone)
